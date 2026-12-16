@@ -41,6 +41,9 @@ interface DiagramToolbarProps {
   openFromDriveState: DriveActionState;
   openDriveFile: DrivePickedFile | null;
   onDisconnectDriveFile: () => void;
+  /** Cuenta de Google Drive conectada, o `null` si no hay ninguna. */
+  driveAccountEmail: string | null;
+  onSwitchDriveAccount: () => void;
   isAutoSyncEnabled: boolean;
   onToggleAutoSync: () => void;
   autoSyncState: AutoSyncState;
@@ -146,6 +149,8 @@ export function DiagramToolbar({
   openFromDriveState,
   openDriveFile,
   onDisconnectDriveFile,
+  driveAccountEmail,
+  onSwitchDriveAccount,
   isAutoSyncEnabled,
   onToggleAutoSync,
   autoSyncState,
@@ -206,6 +211,21 @@ export function DiagramToolbar({
           onClick={onSaveToDrive}
           disabled={!canExport || saveToDriveState === "working"}
         />
+        <button
+          type="button"
+          onClick={onSwitchDriveAccount}
+          title={
+            driveAccountEmail
+              ? `Conectado a Google Drive como ${driveAccountEmail}. Clic para cambiar de cuenta.`
+              : "Conectar una cuenta de Google Drive"
+          }
+          className="flex h-9 max-w-[14rem] items-center gap-1 rounded-lg px-2 text-xs text-zinc-500 transition-colors hover:bg-black/[.05] dark:text-zinc-400 dark:hover:bg-white/[.1]"
+        >
+          <span className="truncate">{driveAccountEmail ?? "Sin cuenta"}</span>
+          <span className="shrink-0 font-medium text-indigo-600 dark:text-indigo-400">
+            {driveAccountEmail ? "· Cambiar" : "· Conectar"}
+          </span>
+        </button>
 
         <Divider />
 

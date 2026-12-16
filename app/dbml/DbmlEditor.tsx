@@ -29,6 +29,9 @@ import {
   updateDbmlFileInDrive,
 } from "@/app/lib/googleDrive";
 import type { DrivePickedFile } from "@/app/lib/googleDrive";
+import { subscribeGoogleDriveAccount, switchGoogleDriveAccount } from "@/app/lib/googleDriveAccount";
+import type { GoogleDriveAccount } from "@/app/lib/googleDriveAccount";
+import { useGoogleDriveAccount } from "@/app/lib/useGoogleDriveAccount";
 import type { SavedDiagram } from "./lib/library";
 import { parseDbml } from "./lib/parser/parseDbml";
 import type { DbmlColumn, DbmlRef, DbmlSchema } from "./lib/parser/types";
@@ -457,6 +460,41 @@ export function DbmlEditor(): React.JSX.Element {
     setOpenDriveFile(null);
   }, []);
 
+  const driveAccount: GoogleDriveAccount | null = useGoogleDriveAccount();
+
+  // El archivo abierto pertenece a la cuenta anterior: al cambiar de cuenta se desvincula.
+  useEffect(
+    () =>
+      subscribeGoogleDriveAccount((account: GoogleDriveAccount | null, previous: GoogleDriveAccount | null) => {
+        if (previous && previous.email !== account?.email) {
+          setOpenDriveFile(null);
+        }
+      }),
+    [],
+  );
+
+  const handleSwitchDriveAccount = useCallback(async (): Promise<void> => {
+    if (
+      driveAccount &&
+      !window.confirm(
+        `Estás conectado a Google Drive como ${driveAccount.email}.\n\n` +
+          (openDriveFile ? `"${openDriveFile.name}" se desvinculará porque es de esta cuenta. ` : "") +
+          "Los diagramas de \"Mis diagramas\" son locales y se mantienen.\n\n¿Cambiar de cuenta?",
+      )
+    ) {
+      return;
+    }
+    try {
+      await switchGoogleDriveAccount();
+    } catch (error: unknown) {
+      if (isGoogleDriveCancellation(error)) {
+        console.info("[dbml] Cambio de cuenta de Google Drive cancelado:", error);
+        return;
+      }
+      console.error("[dbml] No se pudo cambiar de cuenta de Google Drive:", error);
+    }
+  }, [driveAccount, openDriveFile]);
+
   const handleToggleAutoSync = useCallback((): void => {
     setIsAutoSyncEnabled((current) => !current);
   }, []);
@@ -822,6 +860,8 @@ export function DbmlEditor(): React.JSX.Element {
         openFromDriveState={openFromDriveState}
         openDriveFile={openDriveFile}
         onDisconnectDriveFile={handleDisconnectDriveFile}
+        driveAccountEmail={driveAccount ? driveAccount.email : null}
+        onSwitchDriveAccount={() => void handleSwitchDriveAccount()}
         isAutoSyncEnabled={isAutoSyncEnabled}
         onToggleAutoSync={handleToggleAutoSync}
         autoSyncState={autoSyncState}

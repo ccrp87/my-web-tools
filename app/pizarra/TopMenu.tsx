@@ -10,7 +10,12 @@ import { useDismissOnOutsideClick } from "./lib/useDismissOnOutsideClick";
 import type { SavedBoard } from "./lib/storage";
 
 interface TopMenuProps {
+  /** Pizarras visibles: locales y las de Drive de la cuenta conectada. */
   boards: readonly SavedBoard[];
+  /** Pizarras de Drive de otras cuentas, ocultas. */
+  hiddenBoardCount: number;
+  driveAccountEmail: string | null;
+  onSwitchDriveAccount: () => void;
   activeBoardId: string | null;
   driveFileIds: Readonly<Record<string, string>>;
   boardUploadStates: Readonly<Record<string, CloudUploadState>>;
@@ -40,6 +45,9 @@ interface TopMenuProps {
 
 export function TopMenu({
   boards,
+  hiddenBoardCount,
+  driveAccountEmail,
+  onSwitchDriveAccount,
   activeBoardId,
   driveFileIds,
   boardUploadStates,
@@ -111,6 +119,8 @@ export function TopMenu({
               canvasBackgroundColor={effectiveBackgroundColor}
               activeBoardId={activeBoardId}
               driveFileIds={driveFileIds}
+              hiddenBoardCount={hiddenBoardCount}
+              driveAccountEmail={driveAccountEmail}
               uploadStates={boardUploadStates}
               onUploadToGoogleDrive={onUploadBoardToGoogleDrive}
               onSaveCurrentAsNew={onSaveCurrentAsNew}
@@ -141,6 +151,8 @@ export function TopMenu({
           onUploadToGoogleDrive={onUploadCurrentToGoogleDrive}
           onImportFromGoogleDrive={onImportFromGoogleDrive}
           onNewBoard={onNewBoard}
+          driveAccountEmail={driveAccountEmail}
+          onSwitchDriveAccount={onSwitchDriveAccount}
           onImportJson={onImportJson}
           onExportPng={onExportPng}
           onExportSvg={onExportSvg}

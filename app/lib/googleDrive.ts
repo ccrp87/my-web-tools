@@ -113,6 +113,32 @@ export function getGooglePickerApiKey(): string {
 
 let cachedAccessToken: string | null = null;
 
+/** Se avisa cada vez que Google concede un token nuevo (p. ej. para saber qué cuenta es). */
+type TokenGrantedListener = (accessToken: string) => Promise<void>;
+const tokenGrantedListeners: Set<TokenGrantedListener> = new Set<TokenGrantedListener>();
+
+export function onGoogleDriveTokenGranted(listener: TokenGrantedListener): () => void {
+  tokenGrantedListeners.add(listener);
+  return (): void => {
+    tokenGrantedListeners.delete(listener);
+  };
+}
+
+async function notifyTokenGranted(accessToken: string): Promise<void> {
+  await Promise.all(
+    [...tokenGrantedListeners].map((listener: TokenGrantedListener) =>
+      listener(accessToken).catch((error: unknown) => {
+        console.warn("[google-drive] Fallo al procesar el token concedido:", error);
+      }),
+    ),
+  );
+}
+
+export interface GoogleDriveTokenOptions {
+  /** Muestra siempre el selector de cuentas de Google (para cambiar de cuenta). */
+  selectAccount?: boolean;
+}
+
 /** El usuario cerró o rechazó la ventana de Google: no es un error que mostrar. */
 export class GoogleDriveCancelledError extends Error {
   constructor(message: string) {
@@ -134,13 +160,13 @@ const CANCELLATION_RESPONSE_ERRORS: ReadonlySet<string> = new Set<string>(["acce
  * token de la sesión del navegador mientras sea válido; si una llamada a la
  * API falla por 401, el código debe limpiar `cachedAccessToken` y reintentar.
  */
-export async function getGoogleDriveAccessToken(): Promise<string> {
-  if (cachedAccessToken) return cachedAccessToken;
+export async function getGoogleDriveAccessToken(options: GoogleDriveTokenOptions = {}): Promise<string> {
+  if (cachedAccessToken && !options.selectAccount) return cachedAccessToken;
 
   await ensureGoogleIdentityLoaded();
   const clientId = getGoogleOAuthClientId();
 
-  return new Promise<string>((resolve, reject) => {
+  const accessToken: string = await new Promise<string>((resolve, reject) => {
     const tokenClient = window.google!.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: DRIVE_FILE_SCOPE,
@@ -168,8 +194,10 @@ export async function getGoogleDriveAccessToken(): Promise<string> {
         );
       },
     });
-    tokenClient.requestAccessToken();
+    tokenClient.requestAccessToken(options.selectAccount ? { prompt: "select_account" } : undefined);
   });
+  await notifyTokenGranted(accessToken);
+  return accessToken;
 }
 
 /** Token ya concedido en esta sesión, sin abrir ninguna ventana (para sincronizar en segundo plano). */

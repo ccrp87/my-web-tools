@@ -11,6 +11,9 @@ import {
 } from "./Icons";
 
 export interface FileMenuActions {
+  /** Cuenta de Google Drive conectada, o `null` si no hay ninguna. */
+  driveAccountEmail: string | null;
+  onSwitchDriveAccount: () => void;
   onNewBoard: () => void;
   onUploadToGoogleDrive: () => void;
   onImportFromGoogleDrive: () => void;
@@ -102,6 +105,8 @@ export function FileMenu({
   onToggle,
   onClose,
   onNewBoard,
+  driveAccountEmail,
+  onSwitchDriveAccount,
   onUploadToGoogleDrive,
   onImportFromGoogleDrive,
   onImportJson,
@@ -143,6 +148,25 @@ export function FileMenu({
           />
           <div className="mx-2 my-1.5 h-px bg-black/[.08] dark:bg-white/[.1]" />
           <MenuSection title="Google Drive">
+            <div className="mx-2 mb-1 flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-2 py-1.5 text-xs dark:bg-white/[.04]">
+              <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300" title={driveAccountEmail ?? undefined}>
+                {driveAccountEmail ? (
+                  <>
+                    Cuenta: <strong className="font-medium text-zinc-800 dark:text-zinc-100">{driveAccountEmail}</strong>
+                  </>
+                ) : (
+                  "Sin cuenta conectada"
+                )}
+              </span>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={run(onSwitchDriveAccount)}
+                className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10"
+              >
+                {driveAccountEmail ? "Cambiar cuenta" : "Conectar"}
+              </button>
+            </div>
             <MenuItem
               icon={<CloudUploadIcon />}
               title="Guardar en Drive"

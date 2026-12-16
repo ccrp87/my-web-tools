@@ -17,6 +17,9 @@ import {
   updateDriveFileWithName,
 } from "../../lib/googleDrive";
 import type { DrivePickedFile } from "../../lib/googleDrive";
+import { readGoogleDriveAccount } from "../../lib/googleDriveAccount";
+import { claimUnownedLinks, parseDriveLinks } from "./driveLinks";
+import type { DriveLink, DriveLinks } from "./driveLinks";
 import type { SceneElement } from "./types";
 
 const BOARD_MIME_TYPE: string = "application/json";
@@ -46,39 +49,49 @@ export function buildBoardFileName(boardName: string): string {
 /** Resultado de sincronizar: `needs-auth` = no hay token y hace falta un clic del usuario. */
 export type DriveSyncResult = "synced" | "needs-auth";
 
-export function readDriveFileIds(): Record<string, string> {
+export function readDriveLinks(): Record<string, DriveLink> {
   try {
     const raw: string | null = window.localStorage.getItem(DRIVE_FILE_IDS_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    return raw ? parseDriveLinks(JSON.parse(raw)) : {};
   } catch {
     return {};
   }
 }
 
-function writeDriveFileIds(ids: Readonly<Record<string, string>>): void {
+function writeDriveLinks(links: DriveLinks): void {
   try {
-    window.localStorage.setItem(DRIVE_FILE_IDS_STORAGE_KEY, JSON.stringify(ids));
+    window.localStorage.setItem(DRIVE_FILE_IDS_STORAGE_KEY, JSON.stringify(links));
   } catch {
     // Sin almacenamiento: la próxima subida creará un archivo nuevo.
   }
 }
 
+/** Vincula la pizarra al archivo de Drive de la cuenta conectada. */
 export function rememberDriveFileId(boardId: string, fileId: string): void {
-  writeDriveFileIds({ ...readDriveFileIds(), [boardId]: fileId });
+  const account: string | null = readGoogleDriveAccount()?.email ?? null;
+  writeDriveLinks({ ...readDriveLinks(), [boardId]: { fileId, account } });
+}
+
+/** Asigna a la cuenta conectada los vínculos creados antes de recordar la cuenta. */
+export function claimDriveLinksForAccount(account: string): void {
+  const claimed: Record<string, DriveLink> | null = claimUnownedLinks(readDriveLinks(), account);
+  if (claimed) {
+    writeDriveLinks(claimed);
+  }
 }
 
 /** Desvincula la pizarra de su archivo de Drive (el archivo no se borra). */
 export function forgetDriveFileId(boardId: string): void {
-  const ids: Record<string, string> = { ...readDriveFileIds() };
-  delete ids[boardId];
-  writeDriveFileIds(ids);
+  const links: Record<string, DriveLink> = { ...readDriveLinks() };
+  delete links[boardId];
+  writeDriveLinks(links);
   setDrivePending(boardId, false);
 }
 
 /** Id de la pizarra local vinculada a un archivo de Drive, si existe. */
 export function findBoardIdByDriveFileId(fileId: string): string | undefined {
-  const entry: [string, string] | undefined = Object.entries(readDriveFileIds()).find(
-    ([, linkedFileId]: [string, string]) => linkedFileId === fileId,
+  const entry: [string, DriveLink] | undefined = Object.entries(readDriveLinks()).find(
+    ([, link]: [string, DriveLink]) => link.fileId === fileId,
   );
   return entry?.[0];
 }
@@ -229,7 +242,7 @@ export async function uploadBoardToGoogleDrive(
 ): Promise<DrivePickedFile | null> {
   const fileName: string = buildBoardFileName(boardName);
   const content: string = JSON.stringify(elements, null, 2);
-  const existingFileId: string | undefined = boardId ? readDriveFileIds()[boardId] : undefined;
+  const existingFileId: string | undefined = boardId ? readDriveLinks()[boardId]?.fileId : undefined;
 
   const uploaded: DrivePickedFile | null = await withDriveToken((accessToken: string) =>
     uploadWithToken(accessToken, fileName, content, existingFileId),

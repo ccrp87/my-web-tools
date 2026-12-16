@@ -30,12 +30,13 @@ import { isColorDark } from "./lib/color";
 import { generateId } from "./lib/id";
 import {
   buildBoardFileName,
+  claimDriveLinksForAccount,
   findBoardIdByDriveFileId,
   forgetDriveFileId,
   importBoardFromGoogleDrive,
   isDriveFileMissing,
   isDrivePending,
-  readDriveFileIds,
+  readDriveLinks,
   rememberDriveFileId,
   setDrivePending,
   syncBoardToGoogleDrive,
@@ -46,6 +47,15 @@ import { BoardStatus } from "./BoardStatus";
 import type { DriveSyncStatus, LocalSaveStatus } from "./BoardStatus";
 import type { ImportedBoard } from "./lib/googleDriveBoards";
 import { isGoogleDriveCancellation } from "@/app/lib/googleDrive";
+import {
+  readGoogleDriveAccount,
+  subscribeGoogleDriveAccount,
+  switchGoogleDriveAccount,
+} from "@/app/lib/googleDriveAccount";
+import type { GoogleDriveAccount } from "@/app/lib/googleDriveAccount";
+import { useGoogleDriveAccount } from "@/app/lib/useGoogleDriveAccount";
+import { fileIdsForAccount, isBoardVisible } from "./lib/driveLinks";
+import type { DriveLink } from "./lib/driveLinks";
 import type { DrivePickedFile } from "@/app/lib/googleDrive";
 import type { CloudUploadState } from "./LibraryPanel";
 import { createInitialSceneState, sceneReducer } from "./lib/sceneReducer";
@@ -121,7 +131,8 @@ export function Whiteboard(): React.JSX.Element {
   const [boardUploadStates, setBoardUploadStates] = useState<Record<string, CloudUploadState>>({});
   /** Pizarra activa de "Mis pizarras": los cambios se guardan en ella automáticamente. */
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
-  const [driveFileIds, setDriveFileIds] = useState<Record<string, string>>({});
+  /** Vínculos pizarra → archivo de Drive, con la cuenta dueña de cada archivo. */
+  const [driveLinks, setDriveLinks] = useState<Record<string, DriveLink>>({});
   /** Elementos que ya están en Drive (misma referencia = sin cambios pendientes). */
   const [driveSyncedElements, setDriveSyncedElements] = useState<readonly SceneElement[] | null>(null);
   const [driveErrorElements, setDriveErrorElements] = useState<readonly SceneElement[] | null>(null);
@@ -144,8 +155,16 @@ export function Whiteboard(): React.JSX.Element {
 
   useEffect(() => {
     const savedBoards: SavedBoard[] = readSavedBoards();
+    const account: GoogleDriveAccount | null = readGoogleDriveAccount();
+    if (account) {
+      claimDriveLinksForAccount(account.email);
+    }
+    const links: Record<string, DriveLink> = readDriveLinks();
     const storedActiveId: string | null = readActiveBoardId();
-    const storedActive: SavedBoard | undefined = savedBoards.find((board) => board.id === storedActiveId);
+    // Una pizarra de Drive de otra cuenta no se reabre.
+    const storedActive: SavedBoard | undefined = savedBoards.find(
+      (board) => board.id === storedActiveId && isBoardVisible(board.id, links, account?.email ?? null),
+    );
     if (storedActive) {
       dispatch({ type: "load", elements: storedActive.elements });
       setActiveBoardId(storedActive.id);
@@ -158,7 +177,7 @@ export function Whiteboard(): React.JSX.Element {
       }
     }
     setBoards(savedBoards);
-    setDriveFileIds(readDriveFileIds());
+    setDriveLinks(links);
     const preferences = readPreferences();
     setBackgroundColor(preferences.backgroundColor);
     setBackgroundColorAuto(preferences.backgroundColorAuto);
@@ -174,9 +193,22 @@ export function Whiteboard(): React.JSX.Element {
     return () => window.clearTimeout(timeoutId);
   }, [scene.elements]);
 
+  const driveAccount: GoogleDriveAccount | null = useGoogleDriveAccount();
+  const driveAccountEmail: string | null = driveAccount ? driveAccount.email : null;
+  /** Solo los archivos de Drive de la cuenta conectada; los de otras cuentas se ocultan. */
+  const driveFileIds: Record<string, string> = useMemo(
+    () => fileIdsForAccount(driveLinks, driveAccountEmail),
+    [driveLinks, driveAccountEmail],
+  );
+  const visibleBoards: SavedBoard[] = useMemo(
+    () => boards.filter((board) => isBoardVisible(board.id, driveLinks, driveAccountEmail)),
+    [boards, driveLinks, driveAccountEmail],
+  );
+  const hiddenBoardCount: number = boards.length - visibleBoards.length;
+
   const activeBoard: SavedBoard | undefined = useMemo(
-    () => boards.find((board) => board.id === activeBoardId),
-    [boards, activeBoardId],
+    () => visibleBoards.find((board) => board.id === activeBoardId),
+    [visibleBoards, activeBoardId],
   );
   const activeDriveFileId: string | undefined = activeBoardId ? driveFileIds[activeBoardId] : undefined;
   const isDriveDirty: boolean = activeDriveFileId !== undefined && driveSyncedElements !== scene.elements;
@@ -277,7 +309,7 @@ export function Whiteboard(): React.JSX.Element {
         if (isDriveFileMissing(error)) {
           console.info("[pizarra] El archivo de Drive ya no existe; la pizarra queda solo en este equipo.");
           forgetDriveFileId(boardId);
-          setDriveFileIds(readDriveFileIds());
+          setDriveLinks(readDriveLinks());
           return;
         }
         console.error("[pizarra] No se pudo sincronizar la pizarra con Google Drive:", error);
@@ -629,6 +661,58 @@ export function Whiteboard(): React.JSX.Element {
     [boards, driveFileIds, activeBoardId],
   );
 
+  // Al cambiar de cuenta de Drive: los vínculos sin cuenta pasan a la nueva y,
+  // si la pizarra activa es de la cuenta anterior, se guarda y se cierra.
+  const handleDriveAccountChanged = useCallback(
+    (account: GoogleDriveAccount | null): void => {
+      if (account) {
+        claimDriveLinksForAccount(account.email);
+      }
+      const links: Record<string, DriveLink> = readDriveLinks();
+      setDriveLinks(links);
+      setDriveNeedsAuth(false);
+      if (activeBoardId && !isBoardVisible(activeBoardId, links, account ? account.email : null)) {
+        flushActiveBoard();
+        dispatch({ type: "load", elements: [] });
+        activateBoard(null);
+        setDriveSyncedElements(null);
+      }
+    },
+    [activeBoardId, activateBoard, flushActiveBoard],
+  );
+  const handleDriveAccountChangedRef = useRef<(account: GoogleDriveAccount | null) => void>(handleDriveAccountChanged);
+  useEffect(() => {
+    handleDriveAccountChangedRef.current = handleDriveAccountChanged;
+  });
+  useEffect(
+    () =>
+      subscribeGoogleDriveAccount((account: GoogleDriveAccount | null) => handleDriveAccountChangedRef.current(account)),
+    [],
+  );
+
+  const handleSwitchDriveAccount = useCallback(async (): Promise<void> => {
+    if (
+      driveAccount &&
+      !window.confirm(
+        `Estás conectado a Google Drive como ${driveAccount.email}.\n\n` +
+          "Al cambiar de cuenta, las pizarras de Drive de esta cuenta dejarán de aparecer hasta que vuelvas a conectarla. " +
+          "Las pizarras locales se mantienen en el listado.\n\n¿Cambiar de cuenta?",
+      )
+    ) {
+      return;
+    }
+    flushActiveBoard();
+    try {
+      await switchGoogleDriveAccount();
+    } catch (error: unknown) {
+      if (isGoogleDriveCancellation(error)) {
+        console.info("[pizarra] Cambio de cuenta de Google Drive cancelado:", error);
+        return;
+      }
+      console.error("[pizarra] No se pudo cambiar de cuenta de Google Drive:", error);
+    }
+  }, [driveAccount, flushActiveBoard]);
+
   const handleNewBoard = useCallback((): void => {
     if (
       !activeBoard &&
@@ -666,7 +750,7 @@ export function Whiteboard(): React.JSX.Element {
       });
       // El archivo de Drive no se borra; solo deja de estar vinculado.
       forgetDriveFileId(id);
-      setDriveFileIds(readDriveFileIds());
+      setDriveLinks(readDriveLinks());
       if (id === activeBoardId) {
         activateBoard(null);
       }
@@ -685,7 +769,7 @@ export function Whiteboard(): React.JSX.Element {
         const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(board.name, board.elements, board.id);
         setBoardUploadStates((current) => ({ ...current, [id]: uploaded ? "done" : "idle" }));
         if (uploaded) {
-          setDriveFileIds(readDriveFileIds());
+          setDriveLinks(readDriveLinks());
           setDriveNeedsAuth(false);
           setDrivePending(id, false);
           if (id === activeBoardId) {
@@ -733,7 +817,7 @@ export function Whiteboard(): React.JSX.Element {
         });
         activateBoard(boardId);
       }
-      setDriveFileIds(readDriveFileIds());
+      setDriveLinks(readDriveLinks());
       setDriveNeedsAuth(false);
       setDrivePending(boardId, false);
       setDriveSyncedElements(elements);
@@ -816,7 +900,7 @@ export function Whiteboard(): React.JSX.Element {
       });
       rememberDriveFileId(boardId, imported.fileId);
       setDrivePending(boardId, false);
-      setDriveFileIds(readDriveFileIds());
+      setDriveLinks(readDriveLinks());
       dispatch({ type: "load", elements: imported.elements });
       activateBoard(boardId);
       setDriveSyncedElements(imported.elements);
@@ -1009,7 +1093,10 @@ export function Whiteboard(): React.JSX.Element {
 
       <div className="pointer-events-none absolute left-3 top-3 z-10">
         <TopMenu
-          boards={boards}
+          boards={visibleBoards}
+          hiddenBoardCount={hiddenBoardCount}
+          driveAccountEmail={driveAccountEmail}
+          onSwitchDriveAccount={() => void handleSwitchDriveAccount()}
           activeBoardId={activeBoard ? activeBoard.id : null}
           driveFileIds={driveFileIds}
           boardUploadStates={boardUploadStates}

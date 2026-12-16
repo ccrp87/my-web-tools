@@ -15,6 +15,9 @@ interface LibraryPanelProps {
   canvasBackgroundColor: string;
   activeBoardId: string | null;
   driveFileIds: Readonly<Record<string, string>>;
+  /** Pizarras de Drive de otras cuentas que no se muestran. */
+  hiddenBoardCount: number;
+  driveAccountEmail: string | null;
   uploadStates: Readonly<Record<string, CloudUploadState>>;
   onUploadToGoogleDrive: (id: string) => void;
   onSaveCurrentAsNew: () => void;
@@ -120,16 +123,26 @@ function BoardCard({
               Activa
             </span>
           )}
+          {isLinkedToDrive ? (
+            <span
+              title="Guardada en tu Google Drive; se sincroniza sola"
+              className="absolute bottom-1.5 left-1.5 rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+            >
+              Drive
+            </span>
+          ) : (
+            <span
+              title="Guardada solo en este navegador"
+              className="absolute bottom-1.5 left-1.5 rounded-md bg-zinc-700/80 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+            >
+              Local
+            </span>
+          )}
         </span>
         <span className="flex flex-col px-2 py-1.5">
           <span className="truncate text-sm font-medium text-zinc-800 dark:text-zinc-100">{board.name}</span>
           <span className="flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
             {formatRelativeTime(board.updatedAt)}
-            {isLinkedToDrive && (
-              <span className="text-sky-600 dark:text-sky-400" title="Sincronizada con Google Drive">
-                · Drive
-              </span>
-            )}
           </span>
         </span>
       </button>
@@ -177,6 +190,8 @@ export function LibraryPanel({
   canvasBackgroundColor,
   activeBoardId,
   driveFileIds,
+  hiddenBoardCount,
+  driveAccountEmail,
   uploadStates,
   onUploadToGoogleDrive,
   onSaveCurrentAsNew,
@@ -252,6 +267,15 @@ export function LibraryPanel({
         </button>
       )}
 
+      {hiddenBoardCount > 0 && (
+        <p className="rounded-lg bg-sky-50 px-2.5 py-2 text-xs text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">
+          {hiddenBoardCount === 1
+            ? "1 pizarra de otra cuenta de Drive está oculta."
+            : `${hiddenBoardCount} pizarras de otra cuenta de Drive están ocultas.`}{" "}
+          Las pizarras locales siempre se muestran.
+        </p>
+      )}
+
       {boards.length > SEARCH_THRESHOLD && (
         <label className="flex items-center gap-2 rounded-lg border border-black/[.1] px-2.5 py-1.5 text-zinc-400 focus-within:border-zinc-400 dark:border-white/[.12] dark:focus-within:border-zinc-500">
           <SearchIcon />
@@ -296,6 +320,15 @@ export function LibraryPanel({
           )}
         </div>
       )}
+
+      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        {driveAccountEmail ? (
+          <>
+            Drive: <span className="font-medium text-zinc-700 dark:text-zinc-200">{driveAccountEmail}</span>.{" "}
+          </>
+        ) : null}
+        Las pizarras <strong className="font-medium">Local</strong> se mantienen aunque cambies de cuenta de Drive.
+      </p>
     </div>
   );
 }

@@ -63,7 +63,15 @@ export function DiagramLibraryPanel({
               onClick={() => onOpen(diagram.id)}
               className="flex min-w-0 flex-1 flex-col items-start text-left"
             >
-              <span className="w-full truncate text-sm text-zinc-900 dark:text-zinc-100">{diagram.name}</span>
+              <span className="flex w-full items-center gap-1.5">
+                <span className="truncate text-sm text-zinc-900 dark:text-zinc-100">{diagram.name}</span>
+                <span
+                  title="Guardado solo en este navegador"
+                  className="shrink-0 rounded bg-zinc-100 px-1 py-px text-[10px] font-semibold text-zinc-600 dark:bg-white/[.08] dark:text-zinc-300"
+                >
+                  Local
+                </span>
+              </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {formatUpdatedAt(diagram.updatedAt)}
               </span>
@@ -79,6 +87,10 @@ export function DiagramLibraryPanel({
           </div>
         ))}
       </div>
+
+      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        Estos diagramas se guardan en este navegador y se mantienen aunque cambies de cuenta de Drive.
+      </p>
 
       <button
         type="button"
