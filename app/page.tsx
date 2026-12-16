@@ -43,6 +43,12 @@ const TOOLS: readonly Tool[] = [
     description:
       "Escribe un esquema en DBML y visualiza su diagrama entidad-relación en tiempo real, al estilo dbdiagram.io.",
   },
+  {
+    href: "/pizarra",
+    name: "Pizarra de dibujo",
+    description:
+      "Lienzo infinito al estilo Excalidraw para bocetar diagramas a mano alzada, con formas, texto y exportación a PNG o SVG.",
+  },
 ];
 
 export default function Home() {
