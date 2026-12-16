@@ -738,29 +738,21 @@ export function DbmlEditor(): React.JSX.Element {
   );
 
   const handleAddColumn = useCallback(
-    (tableName: string): void => {
+    (tableName: string, patch: ColumnEditPatch): void => {
       if (!parseResult.ok) return;
       const table = parseResult.schema.tables.find((candidate) => candidate.name === tableName);
       if (!table) return;
 
-      const existingNames = new Set(table.columns.map((column) => column.name));
-      let counter = 1;
-      let name = `columna_${counter}`;
-      while (existingNames.has(name)) {
-        counter += 1;
-        name = `columna_${counter}`;
-      }
-
       const newColumn: DbmlColumn = {
-        name,
-        type: "varchar",
-        isPrimaryKey: false,
-        isNotNull: false,
-        isUnique: false,
+        name: patch.name,
+        type: patch.type,
+        isPrimaryKey: patch.isPrimaryKey,
+        isNotNull: patch.isNotNull || patch.isPrimaryKey,
+        isUnique: patch.isUnique,
         isIncrement: false,
         isForeignKey: false,
         defaultValue: null,
-        note: null,
+        note: patch.note,
       };
 
       const nextSchema: DbmlSchema = {
@@ -862,7 +854,7 @@ export function DbmlEditor(): React.JSX.Element {
           onCreateRef={handleCreateRef}
           onCreateRefWithNewColumn={handleCreateRefWithNewColumn}
           onDeleteRef={handleDeleteRef}
-          onAddColumn={handleAddColumn}
+          onCreateColumn={handleAddColumn}
         />
       </div>
     </div>

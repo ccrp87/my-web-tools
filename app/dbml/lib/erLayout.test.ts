@@ -6,6 +6,7 @@ import {
   computeRefPaths,
   computeTableBoxSize,
   DEFAULT_LAYOUT_CONFIG,
+  resolveAreaOverlaps,
 } from "./erLayout";
 import type { DbmlColumn, DbmlSchema, DbmlTable } from "./parser/types";
 
@@ -320,5 +321,66 @@ describe("computeGroupBounds", () => {
     // Sin tablas en el layout, "no_existe" no resuelve a ninguna caja: se trata como área vacía.
     expect(bounds).toHaveLength(1);
     expect(bounds[0].y).toBeGreaterThanOrEqual(layout.height);
+  });
+});
+
+function rectsOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+describe("resolveAreaOverlaps", () => {
+  it("devuelve el mismo layout si no hay áreas", () => {
+    const schema = makeSchema({ tables: [makeTable({ name: "a" })] });
+    const layout = computeErLayout(schema);
+    expect(resolveAreaOverlaps(layout, [])).toBe(layout);
+  });
+
+  it("empuja fuera a una tabla que no es miembro del área pero se superpone con ella", () => {
+    const schema = makeSchema({ tables: [makeTable({ name: "a" }), makeTable({ name: "b" })] });
+    const baseLayout = computeErLayout(schema);
+    const boxB = baseLayout.tableBoxes.find((box) => box.table.name === "b")!;
+
+    // Fuerza a "a" (no miembro del área) a quedar justo donde está "b",
+    // que sí es miembro — el área que envuelve a "b" debe quedar superpuesta.
+    const overridden = applyPositionOverrides(baseLayout, { a: { x: boxB.x, y: boxB.y } });
+    const tableGroups = [{ name: "grupo", color: null, tables: ["b"] }];
+
+    const resolved = resolveAreaOverlaps(overridden, tableGroups);
+    const resolvedA = resolved.tableBoxes.find((box) => box.table.name === "a")!;
+    const areaBounds = computeGroupBounds(tableGroups, resolved)[0];
+
+    expect(rectsOverlap(resolvedA, areaBounds)).toBe(false);
+  });
+
+  it("no mueve la tabla si ya no se superpone con ninguna área ajena", () => {
+    const schema = makeSchema({ tables: [makeTable({ name: "a" }), makeTable({ name: "b" })] });
+    const layout = computeErLayout(schema);
+    const tableGroups = [{ name: "grupo", color: null, tables: ["b"] }];
+
+    const resolved = resolveAreaOverlaps(layout, tableGroups);
+    const originalA = layout.tableBoxes.find((box) => box.table.name === "a")!;
+    const resolvedA = resolved.tableBoxes.find((box) => box.table.name === "a")!;
+
+    expect(resolvedA.x).toBe(originalA.x);
+    expect(resolvedA.y).toBe(originalA.y);
+  });
+
+  it("no mueve las tablas que sí son miembro del área, aunque se superpongan entre ellas", () => {
+    const schema = makeSchema({ tables: [makeTable({ name: "a" }), makeTable({ name: "b" })] });
+    const baseLayout = computeErLayout(schema);
+    const boxA = baseLayout.tableBoxes.find((box) => box.table.name === "a")!;
+
+    const overridden = applyPositionOverrides(baseLayout, { b: { x: boxA.x, y: boxA.y } });
+    const tableGroups = [{ name: "grupo", color: null, tables: ["a", "b"] }];
+
+    const resolved = resolveAreaOverlaps(overridden, tableGroups);
+    const resolvedB = resolved.tableBoxes.find((box) => box.table.name === "b")!;
+    const overriddenB = overridden.tableBoxes.find((box) => box.table.name === "b")!;
+
+    expect(resolvedB.x).toBe(overriddenB.x);
+    expect(resolvedB.y).toBe(overriddenB.y);
   });
 });

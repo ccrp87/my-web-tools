@@ -13,6 +13,7 @@ export type EditTarget =
       currentAreaName: string | null;
     }
   | { kind: "column"; table: DbmlTable; column: DbmlColumn }
+  | { kind: "newColumn"; table: DbmlTable; suggestedName: string }
   | { kind: "area"; group: DbmlTableGroup; allTableNames: string[] };
 
 /**
@@ -25,6 +26,7 @@ export type EditTarget =
 export function buildEditTargetKey(target: EditTarget): string {
   if (target.kind === "table") return `table:${target.table.name}`;
   if (target.kind === "column") return `column:${target.table.name}.${target.column.name}`;
+  if (target.kind === "newColumn") return `newColumn:${target.table.name}`;
   return `area:${target.group.name}`;
 }
 
@@ -246,6 +248,7 @@ interface EditPopoverProps {
     originalColumnName: string,
     patch: ColumnEditPatch,
   ) => void;
+  onApplyNewColumn: (tableName: string, patch: ColumnEditPatch) => void;
   onApplyArea: (originalAreaName: string, patch: AreaEditPatch) => void;
   onDeleteArea: (areaName: string) => void;
   onClose: () => void;
@@ -261,6 +264,7 @@ export function EditPopover({
   y,
   onApplyTable,
   onApplyColumn,
+  onApplyNewColumn,
   onApplyArea,
   onDeleteArea,
   onClose,
@@ -290,6 +294,14 @@ export function EditPopover({
     setCurrentColor(color);
     onPreviewColor(color);
   }
+
+  useEffect(() => {
+    if (target.kind === "newColumn") {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.select();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     function handleOutsidePointerDown(event: globalThis.MouseEvent): void {
@@ -326,6 +338,18 @@ export function EditPopover({
       return;
     }
 
+    if (target.kind === "newColumn") {
+      onApplyNewColumn(target.table.name, {
+        name: nameInputRef.current?.value.trim() || target.suggestedName,
+        type: typeInputRef.current?.value.trim() || "varchar",
+        note: noteInputRef.current?.value.trim() || null,
+        isPrimaryKey: primaryKeyRef.current?.checked ?? false,
+        isNotNull: notNullRef.current?.checked ?? false,
+        isUnique: uniqueRef.current?.checked ?? false,
+      });
+      return;
+    }
+
     onApplyColumn(target.table.name, target.column.name, {
       name: nameInputRef.current?.value.trim() || target.column.name,
       type: typeInputRef.current?.value.trim() || target.column.type,
@@ -341,10 +365,23 @@ export function EditPopover({
   }
 
   const nameLabel: string =
-    target.kind === "table" ? "Nombre de la tabla" : target.kind === "area" ? "Nombre del área" : "Nombre de la columna";
+    target.kind === "table"
+      ? "Nombre de la tabla"
+      : target.kind === "area"
+        ? "Nombre del área"
+        : target.kind === "newColumn"
+          ? "Nombre de la nueva columna"
+          : "Nombre de la columna";
   const nameValue: string =
-    target.kind === "table" ? target.table.name : target.kind === "area" ? target.group.name : target.column.name;
-  const currentNote: string | null = target.kind === "table" ? target.table.note : target.kind === "column" ? target.column.note : null;
+    target.kind === "table"
+      ? target.table.name
+      : target.kind === "area"
+        ? target.group.name
+        : target.kind === "newColumn"
+          ? target.suggestedName
+          : target.column.name;
+  const currentNote: string | null =
+    target.kind === "table" ? target.table.note : target.kind === "column" ? target.column.note : null;
 
   return (
     <form
@@ -359,10 +396,15 @@ export function EditPopover({
         <input ref={nameInputRef} type="text" defaultValue={nameValue} className={INPUT_CLASSES} />
       </label>
 
-      {target.kind === "column" && (
+      {(target.kind === "column" || target.kind === "newColumn") && (
         <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
           Tipo de dato
-          <input ref={typeInputRef} type="text" defaultValue={target.column.type} className={INPUT_CLASSES} />
+          <input
+            ref={typeInputRef}
+            type="text"
+            defaultValue={target.kind === "column" ? target.column.type : "varchar"}
+            className={INPUT_CLASSES}
+          />
         </label>
       )}
 
@@ -397,18 +439,30 @@ export function EditPopover({
         </label>
       )}
 
-      {target.kind === "column" && (
+      {(target.kind === "column" || target.kind === "newColumn") && (
         <div className="flex flex-wrap gap-3 text-xs text-zinc-600 dark:text-zinc-400">
           <label className="flex items-center gap-1">
-            <input ref={primaryKeyRef} type="checkbox" defaultChecked={target.column.isPrimaryKey} />
+            <input
+              ref={primaryKeyRef}
+              type="checkbox"
+              defaultChecked={target.kind === "column" && target.column.isPrimaryKey}
+            />
             Llave primaria
           </label>
           <label className="flex items-center gap-1">
-            <input ref={notNullRef} type="checkbox" defaultChecked={target.column.isNotNull} />
+            <input
+              ref={notNullRef}
+              type="checkbox"
+              defaultChecked={target.kind === "column" && target.column.isNotNull}
+            />
             Obligatoria
           </label>
           <label className="flex items-center gap-1">
-            <input ref={uniqueRef} type="checkbox" defaultChecked={target.column.isUnique} />
+            <input
+              ref={uniqueRef}
+              type="checkbox"
+              defaultChecked={target.kind === "column" && target.column.isUnique}
+            />
             Única
           </label>
         </div>
@@ -462,7 +516,7 @@ export function EditPopover({
             type="submit"
             className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
-            Aplicar
+            {target.kind === "newColumn" ? "Crear columna" : "Aplicar"}
           </button>
         </div>
       </div>

@@ -336,3 +336,84 @@ export function computeGroupBounds(
 
   return bounds;
 }
+
+function rectsIntersect(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+const AREA_OVERLAP_MARGIN: number = 12;
+
+/**
+ * Empuja fuera de cualquier área a toda tabla que no sea miembro de ella
+ * pero cuya caja se solape con su recuadro. Se corre como parte del cálculo
+ * del layout (no solo al terminar un arrastre) porque la superposición
+ * puede aparecer por cualquier cambio de tamaño/posición — por ejemplo,
+ * añadir una columna agranda la tabla y puede invadir un área vecina sin
+ * que nadie la haya arrastrado.
+ */
+export function resolveAreaOverlaps(layout: ErLayout, tableGroups: readonly DbmlTableGroup[]): ErLayout {
+  if (tableGroups.length === 0) return layout;
+
+  const groupBounds: GroupBounds[] = computeGroupBounds(tableGroups, layout);
+  if (groupBounds.length === 0) return layout;
+
+  const memberOfByTable = new Map<string, Set<string>>();
+  for (const group of tableGroups) {
+    for (const tableName of group.tables) {
+      if (!memberOfByTable.has(tableName)) memberOfByTable.set(tableName, new Set());
+      memberOfByTable.get(tableName)!.add(group.name);
+    }
+  }
+
+  let changed: boolean = false;
+  const nextBoxes: TableBox[] = layout.tableBoxes.map((box) => {
+    const memberOf = memberOfByTable.get(box.table.name);
+    let x: number = box.x;
+    let y: number = box.y;
+
+    for (const bounds of groupBounds) {
+      if (memberOf?.has(bounds.group.name)) continue;
+      const rect = { x, y, width: box.width, height: box.height };
+      const areaRect = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+      if (!rectsIntersect(rect, areaRect)) continue;
+
+      const pushLeft: number = rect.x + rect.width - areaRect.x;
+      const pushRight: number = areaRect.x + areaRect.width - rect.x;
+      const pushUp: number = rect.y + rect.height - areaRect.y;
+      const pushDown: number = areaRect.y + areaRect.height - rect.y;
+      const minPush: number = Math.min(pushLeft, pushRight, pushUp, pushDown);
+
+      if (minPush === pushLeft) x = areaRect.x - rect.width - AREA_OVERLAP_MARGIN;
+      else if (minPush === pushRight) x = areaRect.x + areaRect.width + AREA_OVERLAP_MARGIN;
+      else if (minPush === pushUp) y = areaRect.y - rect.height - AREA_OVERLAP_MARGIN;
+      else y = areaRect.y + areaRect.height + AREA_OVERLAP_MARGIN;
+    }
+
+    if (x === box.x && y === box.y) return box;
+    changed = true;
+    return { ...box, x, y };
+  });
+
+  if (!changed) return layout;
+
+  const shiftX: number = Math.max(0, -Math.min(0, ...nextBoxes.map((box) => box.x)));
+  const shiftY: number = Math.max(0, -Math.min(0, ...nextBoxes.map((box) => box.y)));
+  const finalBoxes: TableBox[] =
+    shiftX === 0 && shiftY === 0
+      ? nextBoxes
+      : nextBoxes.map((box) => ({ ...box, x: box.x + shiftX, y: box.y + shiftY }));
+
+  const width = Math.max(layout.width + shiftX, ...finalBoxes.map((box) => box.x + box.width));
+  const height = Math.max(layout.height + shiftY, ...finalBoxes.map((box) => box.y + box.height));
+
+  return {
+    tableBoxes: finalBoxes,
+    width,
+    height,
+    shiftX: layout.shiftX + shiftX,
+    shiftY: layout.shiftY + shiftY,
+  };
+}

@@ -19,6 +19,7 @@ import {
   computeGroupBounds,
   computeRefPaths,
   DEFAULT_LAYOUT_CONFIG,
+  resolveAreaOverlaps,
 } from "./lib/erLayout";
 import type { GroupBounds, PositionOverride, RefPath, RefSide, TableBox } from "./lib/erLayout";
 import { getPalette } from "./lib/palette";
@@ -55,7 +56,7 @@ interface ErDiagramPreviewProps {
   ) => void;
   onCreateRefWithNewColumn: (sourceTable: string, sourceColumn: string, targetTable: string) => void;
   onDeleteRef: (ref: DbmlRef, alsoDeleteColumn: boolean) => void;
-  onAddColumn: (tableName: string) => void;
+  onCreateColumn: (tableName: string, patch: ColumnEditPatch) => void;
 }
 
 const ZOOM_STEP: number = 0.2;
@@ -68,7 +69,6 @@ const ROW_HEIGHT: number = DEFAULT_LAYOUT_CONFIG.rowHeight;
 const CORNER_RADIUS: number = 8;
 const DRAG_THRESHOLD_PX: number = 4;
 const GRID_SIZE: number = 20;
-const AREA_OVERLAP_MARGIN: number = 12;
 const POSITIONS_STORAGE_KEY: string = "diagramas-dbml:positions";
 
 function useIsDarkTheme(): boolean {
@@ -211,7 +211,7 @@ interface TableBoxGroupProps {
     column: DbmlColumn,
     event: ReactMouseEvent<SVGCircleElement>,
   ) => void;
-  onAddColumn: (table: DbmlTable) => void;
+  onAddColumn: (table: DbmlTable, event: ReactMouseEvent<SVGGElement>) => void;
   connectDragInfo: ConnectDragRenderInfo | null;
   previewHeaderColor: string | null;
 }
@@ -388,7 +388,7 @@ function TableBoxGroup({
             data-table={box.table.name}
             onClick={(event) => {
               event.stopPropagation();
-              onAddColumn(box.table);
+              onAddColumn(box.table, event);
             }}
           >
             <rect
@@ -510,7 +510,7 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
       onCreateRef,
       onCreateRefWithNewColumn,
       onDeleteRef,
-      onAddColumn,
+      onCreateColumn,
     },
     ref,
   ) {
@@ -520,10 +520,6 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [zoom, setZoom] = useState<number>(1);
     const zoomRef = useRef<number>(zoom);
-    const schemaRef = useRef<DbmlSchema | null>(schema);
-    useEffect(() => {
-      schemaRef.current = schema;
-    }, [schema]);
     const [positionOverrides, setPositionOverrides] = useState<Record<string, PositionOverride>>({});
     const dragStateRef = useRef<DragState | null>(null);
     const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
@@ -592,13 +588,12 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
     }, [positionOverrides]);
 
     const baseLayout = useMemo(() => (schema ? computeErLayout(schema) : null), [schema]);
-    const layout = useMemo(
-      () =>
-        baseLayout
-          ? applyPositionOverrides(baseLayout, positionOverrides, schema?.tableGroups ?? [])
-          : null,
-      [baseLayout, positionOverrides, schema],
-    );
+    const layout = useMemo(() => {
+      if (!baseLayout) return null;
+      const tableGroups = schema?.tableGroups ?? [];
+      const withOverrides = applyPositionOverrides(baseLayout, positionOverrides, tableGroups);
+      return resolveAreaOverlaps(withOverrides, tableGroups);
+    }, [baseLayout, positionOverrides, schema]);
     const refPaths = useMemo(
       () => (schema && layout ? computeRefPaths(schema, layout) : []),
       [schema, layout],
@@ -881,72 +876,6 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
           window.removeEventListener("mouseup", handleMouseUp);
           activeDragListenersRef.current = null;
           dragStateRef.current = null;
-
-          if (!drag.hasMoved) return;
-          const currentSchema = schemaRef.current;
-          if (!currentSchema) return;
-
-          // Si al soltar la tabla queda superpuesta con un área a la que no
-          // pertenece, se empuja justo afuera (por el eje que requiera menor
-          // desplazamiento) para que la pertenencia siga siendo clara con solo
-          // mirar el diagrama. Se recalcula el layout aquí (en vez de usar el
-          // `layout` cerrado al iniciar el arrastre) porque ya quedó obsoleto
-          // tras los cambios de posición hechos durante el propio arrastre.
-          setPositionOverrides((current) => {
-            const resolvedLayout = applyPositionOverrides(
-              computeErLayout(currentSchema),
-              current,
-              currentSchema.tableGroups,
-            );
-            const groupBounds = computeGroupBounds(currentSchema.tableGroups, resolvedLayout);
-            const boxByName = new Map(resolvedLayout.tableBoxes.map((b) => [b.table.name, b]));
-
-            let next = current;
-
-            for (const tableName of groupTableNames) {
-              const box = boxByName.get(tableName);
-              if (!box) continue;
-
-              const memberOfAreas = new Set(
-                currentSchema.tableGroups
-                  .filter((group) => group.tables.includes(tableName))
-                  .map((group) => group.name),
-              );
-
-              let correctedX: number = box.x;
-              let correctedY: number = box.y;
-
-              for (const bounds of groupBounds) {
-                if (memberOfAreas.has(bounds.group.name)) continue;
-                const rect = { x: correctedX, y: correctedY, width: box.width, height: box.height };
-                const areaRect = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
-                if (!rectsIntersect(rect, areaRect)) continue;
-
-                const pushLeft: number = rect.x + rect.width - areaRect.x;
-                const pushRight: number = areaRect.x + areaRect.width - rect.x;
-                const pushUp: number = rect.y + rect.height - areaRect.y;
-                const pushDown: number = areaRect.y + areaRect.height - rect.y;
-                const minPush: number = Math.min(pushLeft, pushRight, pushUp, pushDown);
-
-                if (minPush === pushLeft) correctedX = areaRect.x - rect.width - AREA_OVERLAP_MARGIN;
-                else if (minPush === pushRight) correctedX = areaRect.x + areaRect.width + AREA_OVERLAP_MARGIN;
-                else if (minPush === pushUp) correctedY = areaRect.y - rect.height - AREA_OVERLAP_MARGIN;
-                else correctedY = areaRect.y + areaRect.height + AREA_OVERLAP_MARGIN;
-              }
-
-              if (correctedX !== box.x || correctedY !== box.y) {
-                next = {
-                  ...next,
-                  [tableName]: {
-                    x: correctedX - resolvedLayout.shiftX,
-                    y: correctedY - resolvedLayout.shiftY,
-                  },
-                };
-              }
-            }
-
-            return next;
-          });
         }
 
         activeDragListenersRef.current = { move: handleMouseMove, up: handleMouseUp };
@@ -982,6 +911,20 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
     const handleColumnClick = useCallback(
       (table: DbmlTable, column: DbmlColumn, event: ReactMouseEvent<SVGGElement>): void => {
         openEditPopoverAt(event.clientX, event.clientY, { kind: "column", table, column });
+      },
+      [openEditPopoverAt],
+    );
+
+    const handleRequestAddColumn = useCallback(
+      (table: DbmlTable, event: ReactMouseEvent<SVGGElement>): void => {
+        const existingNames = new Set(table.columns.map((column) => column.name));
+        let counter = 1;
+        let suggestedName = `columna_${counter}`;
+        while (existingNames.has(suggestedName)) {
+          counter += 1;
+          suggestedName = `columna_${counter}`;
+        }
+        openEditPopoverAt(event.clientX, event.clientY, { kind: "newColumn", table, suggestedName });
       },
       [openEditPopoverAt],
     );
@@ -1139,74 +1082,6 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
           window.removeEventListener("mousemove", handleMouseMove);
           window.removeEventListener("mouseup", handleMouseUp);
           activeDragListenersRef.current = null;
-
-          if (!hasMoved) return;
-          const currentSchema = schemaRef.current;
-          if (!currentSchema) return;
-
-          // Inverso de la corrección al arrastrar una tabla: aquí lo que se
-          // mueve es el área completa (sus tablas miembro, como grupo), así
-          // que si queda superpuesta con una tabla que NO es miembro, se
-          // empuja el grupo entero (una sola traslación) afuera.
-          setPositionOverrides((current) => {
-            const resolvedLayout = applyPositionOverrides(
-              computeErLayout(currentSchema),
-              current,
-              currentSchema.tableGroups,
-            );
-            const groupBoundsNow = computeGroupBounds(currentSchema.tableGroups, resolvedLayout);
-            const movedAreaBounds = groupBoundsNow.find((candidate) => candidate.group.name === bounds.group.name);
-            if (!movedAreaBounds) return current;
-
-            const memberSet = new Set(bounds.group.tables);
-            let areaRect = {
-              x: movedAreaBounds.x,
-              y: movedAreaBounds.y,
-              width: movedAreaBounds.width,
-              height: movedAreaBounds.height,
-            };
-            let deltaX: number = 0;
-            let deltaY: number = 0;
-
-            for (const box of resolvedLayout.tableBoxes) {
-              if (memberSet.has(box.table.name)) continue;
-              const otherRect = { x: box.x, y: box.y, width: box.width, height: box.height };
-              if (!rectsIntersect(areaRect, otherRect)) continue;
-
-              const pushLeft: number = areaRect.x + areaRect.width - otherRect.x;
-              const pushRight: number = otherRect.x + otherRect.width - areaRect.x;
-              const pushUp: number = areaRect.y + areaRect.height - otherRect.y;
-              const pushDown: number = otherRect.y + otherRect.height - areaRect.y;
-              const minPush: number = Math.min(pushLeft, pushRight, pushUp, pushDown);
-
-              let stepX: number = 0;
-              let stepY: number = 0;
-              if (minPush === pushLeft) stepX = -(pushLeft + AREA_OVERLAP_MARGIN);
-              else if (minPush === pushRight) stepX = pushRight + AREA_OVERLAP_MARGIN;
-              else if (minPush === pushUp) stepY = -(pushUp + AREA_OVERLAP_MARGIN);
-              else stepY = pushDown + AREA_OVERLAP_MARGIN;
-
-              deltaX += stepX;
-              deltaY += stepY;
-              areaRect = { ...areaRect, x: areaRect.x + stepX, y: areaRect.y + stepY };
-            }
-
-            if (deltaX === 0 && deltaY === 0) return current;
-
-            let next = current;
-            for (const tableName of bounds.group.tables) {
-              const box = resolvedLayout.tableBoxes.find((candidate) => candidate.table.name === tableName);
-              if (!box) continue;
-              next = {
-                ...next,
-                [tableName]: {
-                  x: box.x + deltaX - resolvedLayout.shiftX,
-                  y: box.y + deltaY - resolvedLayout.shiftY,
-                },
-              };
-            }
-            return next;
-          });
         }
 
         activeDragListenersRef.current = { move: handleMouseMove, up: handleMouseUp };
@@ -1376,7 +1251,7 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
                     onHeaderDoubleClick={handleHeaderDoubleClick}
                     onColumnClick={handleColumnClick}
                     onColumnHandleMouseDown={handleColumnHandleMouseDown}
-                    onAddColumn={(table) => onAddColumn(table.name)}
+                    onAddColumn={handleRequestAddColumn}
                     connectDragInfo={connectDragInfo}
                     previewHeaderColor={
                       editTarget?.kind === "table" && editTarget.table.name === box.table.name
@@ -1431,6 +1306,10 @@ export const ErDiagramPreview = forwardRef<ErDiagramPreviewHandle, ErDiagramPrev
             }}
             onApplyColumn={(tableName, originalColumnName, patch) => {
               onUpdateColumn(tableName, originalColumnName, patch);
+              setEditTarget(null);
+            }}
+            onApplyNewColumn={(tableName, patch) => {
+              onCreateColumn(tableName, patch);
               setEditTarget(null);
             }}
             onApplyArea={(originalAreaName, patch) => {
