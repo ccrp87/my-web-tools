@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icono } from "./components/Iconos";
-import { CATEGORIAS, filtrarPorCategoria, HERRAMIENTAS_IMAGEN } from "./herramientas";
+import { CATEGORIAS, filtrarPorCategoria } from "./herramientas";
 import type { Categoria, HerramientaImagen } from "./herramientas";
 
 const CLASE_ETIQUETA: string =
@@ -31,9 +31,14 @@ function ContenidoTarjeta({ herramienta }: { herramienta: HerramientaImagen }): 
 }
 
 /** Pestañas por categoría y cuadrícula de herramientas de imagen. */
-export function CatalogoHerramientas(): React.JSX.Element {
+interface CatalogoHerramientasProps {
+  /** Herramientas con la ruta ya adaptada al host (con o sin prefijo `/imagen`). */
+  herramientas: readonly HerramientaImagen[];
+}
+
+export function CatalogoHerramientas({ herramientas }: CatalogoHerramientasProps): React.JSX.Element {
   const [categoria, setCategoria] = useState<Categoria | "todas">("todas");
-  const visibles: HerramientaImagen[] = filtrarPorCategoria(HERRAMIENTAS_IMAGEN, categoria);
+  const visibles: HerramientaImagen[] = filtrarPorCategoria(herramientas, categoria);
 
   return (
     <section className="flex w-full flex-col gap-5">

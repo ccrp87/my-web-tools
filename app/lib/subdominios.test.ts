@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  rutaVisibleEnHost,
   construirEnlaceApp,
   leerDominiosBase,
   obtenerSubdominio,
@@ -83,5 +84,22 @@ describe("leerDominiosBase", () => {
   it("separa por comas y descarta vacíos", () => {
     expect(leerDominiosBase(" ccrp87.dev, otro.com ,")).toEqual(["ccrp87.dev", "otro.com"]);
     expect(leerDominiosBase(undefined)).toEqual([]);
+  });
+});
+
+describe("rutaVisibleEnHost", () => {
+  const dominios: string[] = ["ccrp87.dev"];
+
+  it("quita el prefijo en el subdominio de la herramienta", () => {
+    expect(rutaVisibleEnHost("imagen.ccrp87.dev", "/imagen/comprimir", dominios)).toBe("/comprimir");
+    expect(rutaVisibleEnHost("imagen.ccrp87.dev", "/imagen", dominios)).toBe("/");
+    expect(rutaVisibleEnHost("imagen.localhost:3000", "/imagen/recortar", dominios)).toBe("/recortar");
+  });
+
+  it("conserva la ruta en otros hosts o rutas de otra herramienta", () => {
+    expect(rutaVisibleEnHost("ccrp87.dev", "/imagen/comprimir", dominios)).toBe("/imagen/comprimir");
+    expect(rutaVisibleEnHost("apps.ccrp87.dev", "/imagen/comprimir", dominios)).toBe("/imagen/comprimir");
+    expect(rutaVisibleEnHost("imagen.ccrp87.dev", "/pizarra", dominios)).toBe("/pizarra");
+    expect(rutaVisibleEnHost("imagen.ccrp87.dev", "/imagenes/x", dominios)).toBe("/imagenes/x");
   });
 });

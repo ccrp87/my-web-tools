@@ -123,6 +123,18 @@ export function resolverRutaPorSubdominio(
   return pathname === "/" ? prefijo : `${prefijo}${pathname}`;
 }
 
+/**
+ * Ruta interna (`/imagen/comprimir`) tal como debe verse en el host actual:
+ * en el subdominio de esa herramienta se quita el prefijo (`/comprimir`).
+ */
+export function rutaVisibleEnHost(host: string, ruta: string, dominiosBase: readonly string[]): string {
+  const subdominio: string | null = obtenerSubdominio(host, dominiosBase);
+  if (!subdominio || primerSegmento(ruta) !== subdominio) {
+    return ruta;
+  }
+  return ruta.slice(subdominio.length + 1) || "/";
+}
+
 /** Lee `DOMINIOS_BASE` (lista separada por comas, p. ej. "ccrp87.dev"). */
 export function leerDominiosBase(valor: string | undefined): string[] {
   return (valor ?? "")
