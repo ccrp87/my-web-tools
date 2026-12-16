@@ -12,7 +12,6 @@ import {
   getGoogleDriveAccessToken,
   GoogleDriveHttpError,
   openGoogleDriveFilePicker,
-  openGoogleDriveFolderPicker,
   peekGoogleDriveAccessToken,
   updateDriveFileWithName,
 } from "../../lib/googleDrive";
@@ -26,6 +25,7 @@ const BOARD_MIME_TYPE: string = "application/json";
 const BOARD_FILE_EXTENSION: string = ".pizarra.json";
 const DRIVE_FILE_IDS_STORAGE_KEY: string = "pizarra:drive-file-ids";
 const DRIVE_PENDING_STORAGE_KEY: string = "pizarra:drive-pending";
+const DRIVE_LAST_FOLDER_STORAGE_KEY: string = "pizarra:drive-last-folder";
 const HTTP_NOT_FOUND: number = 404;
 const HTTP_UNAUTHORIZED: number = 401;
 const BOARD_PICKER_MIME_TYPES: string = "application/json";
@@ -119,11 +119,49 @@ export function isDrivePending(boardId: string): boolean {
   return readDrivePending().includes(boardId);
 }
 
+/** Pide al usuario la carpeta destino (elegir, crear o reutilizar); `null` si cancela. */
+export type DriveFolderChooser = (accessToken: string) => Promise<DrivePickedFile | null>;
+
+function readLastFolders(): Record<string, DrivePickedFile> {
+  try {
+    const raw: string | null = window.localStorage.getItem(DRIVE_LAST_FOLDER_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, DrivePickedFile>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Última carpeta donde se subió una pizarra con la cuenta conectada. */
+export function readLastDriveFolder(): DrivePickedFile | null {
+  const account: string | null = readGoogleDriveAccount()?.email ?? null;
+  return account ? (readLastFolders()[account] ?? null) : null;
+}
+
+/** Recuerda (o con `null` olvida) la última carpeta de la cuenta conectada. */
+export function rememberLastDriveFolder(folder: DrivePickedFile | null): void {
+  const account: string | null = readGoogleDriveAccount()?.email ?? null;
+  if (!account) {
+    return;
+  }
+  const folders: Record<string, DrivePickedFile> = { ...readLastFolders() };
+  if (folder) {
+    folders[account] = folder;
+  } else {
+    delete folders[account];
+  }
+  try {
+    window.localStorage.setItem(DRIVE_LAST_FOLDER_STORAGE_KEY, JSON.stringify(folders));
+  } catch {
+    // Sin almacenamiento: se vuelve a preguntar la carpeta.
+  }
+}
+
 async function uploadWithToken(
   accessToken: string,
   fileName: string,
   content: string,
   existingFileId: string | undefined,
+  chooseFolder: DriveFolderChooser,
 ): Promise<DrivePickedFile | null> {
   if (existingFileId) {
     try {
@@ -136,11 +174,21 @@ async function uploadWithToken(
       }
     }
   }
-  const folder: DrivePickedFile | null = await openGoogleDriveFolderPicker(accessToken);
+  const folder: DrivePickedFile | null = await chooseFolder(accessToken);
   if (!folder) {
     return null;
   }
-  return createDriveFile(accessToken, fileName, content, BOARD_MIME_TYPE, folder.id);
+  try {
+    const created: DrivePickedFile = await createDriveFile(accessToken, fileName, content, BOARD_MIME_TYPE, folder.id);
+    rememberLastDriveFolder(folder);
+    return created;
+  } catch (error: unknown) {
+    // La carpeta recordada ya no existe: se olvida para no volver a ofrecerla.
+    if (error instanceof GoogleDriveHttpError && error.status === HTTP_NOT_FOUND) {
+      rememberLastDriveFolder(null);
+    }
+    throw error;
+  }
 }
 
 /** Ejecuta `operacion` con un token de Drive; si caduca (401), pide otro y reintenta una vez. */
@@ -232,20 +280,21 @@ export function importBoardFromGoogleDrive(): Promise<ImportedBoard | null> {
 
 /**
  * Sube la pizarra como `<nombre>.pizarra.json` en la carpeta que elija el
- * usuario. Con `boardId`, la siguiente subida de esa pizarra sobrescribe el
+ * usuario con `chooseFolder`. Con `boardId`, la siguiente subida de esa pizarra sobrescribe el
  * mismo archivo de Drive. Devuelve `null` si el usuario cancela la carpeta.
  */
 export async function uploadBoardToGoogleDrive(
   boardName: string,
   elements: readonly SceneElement[],
-  boardId?: string,
+  boardId: string | undefined,
+  chooseFolder: DriveFolderChooser,
 ): Promise<DrivePickedFile | null> {
   const fileName: string = buildBoardFileName(boardName);
   const content: string = JSON.stringify(elements, null, 2);
   const existingFileId: string | undefined = boardId ? readDriveLinks()[boardId]?.fileId : undefined;
 
   const uploaded: DrivePickedFile | null = await withDriveToken((accessToken: string) =>
-    uploadWithToken(accessToken, fileName, content, existingFileId),
+    uploadWithToken(accessToken, fileName, content, existingFileId, chooseFolder),
   );
 
   if (uploaded && boardId) {

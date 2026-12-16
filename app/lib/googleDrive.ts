@@ -261,6 +261,33 @@ export async function updateDriveFileWithName(
  * Crea un archivo nuevo en Drive y devuelve su id/nombre para poder actualizarlo
  * después. Sin `folderId`, el archivo queda en la raíz de "Mi unidad".
  */
+/**
+ * Crea una carpeta en Drive. Sin `parentId` queda en la raíz de "Mi unidad".
+ * Con el scope `drive.file` la app puede luego crear archivos dentro.
+ */
+export async function createDriveFolder(
+  accessToken: string,
+  folderName: string,
+  parentId?: string,
+): Promise<DrivePickedFile> {
+  const metadata: { name: string; mimeType: string; parents?: string[] } = parentId
+    ? { name: folderName, mimeType: FOLDER_MIME_TYPE, parents: [parentId] }
+    : { name: folderName, mimeType: FOLDER_MIME_TYPE };
+  const response = await fetch("https://www.googleapis.com/drive/v3/files?fields=id,name", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json; charset=UTF-8",
+    },
+    body: JSON.stringify(metadata),
+  });
+
+  if (!response.ok) {
+    throw new GoogleDriveHttpError("No se pudo crear la carpeta en Google Drive.", response.status);
+  }
+  return (await response.json()) as DrivePickedFile;
+}
+
 export async function createDriveFile(
   accessToken: string,
   fileName: string,

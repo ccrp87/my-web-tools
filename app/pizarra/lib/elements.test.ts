@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   alignElements,
+  applyStyleToElement,
+  createImageElement,
   bindArrowEndpoints,
   bringForwardOne,
   bringToFront,
@@ -22,7 +24,7 @@ import {
 import { getElementBounds } from "./geometry";
 import { makeArrow, makeRectangle } from "./testFixtures";
 import { DEFAULT_ELEMENT_STYLE } from "./types";
-import type { ArrowElement } from "./types";
+import type { ArrowElement, ImageElement } from "./types";
 
 function withDimensions(element: ReturnType<typeof createShapeElement>, width: number, height: number) {
   return { ...element, width, height };
@@ -254,5 +256,23 @@ describe("enlace de flechas a formas (binding)", () => {
     const result = updateBoundArrows([a, movedB, arrow], new Set(["b"]));
     const updatedArrow = result.find((el) => el.id === "arrow-1") as ArrowElement;
     expect(updatedArrow.points[updatedArrow.points.length - 1].x).toBeCloseTo(500);
+  });
+});
+
+describe("applyStyleToElement", () => {
+  it("repinta los iconos recoloreables al cambiar el color de trazo", () => {
+    const icon: ImageElement = {
+      ...createImageElement({ x: 0, y: 0 }, DEFAULT_ELEMENT_STYLE, "data:old", 10, 10),
+      recolorSvg: '<svg stroke="currentColor"/>',
+    };
+    const styled = applyStyleToElement(icon, { ...DEFAULT_ELEMENT_STYLE, strokeColor: "#e03131" });
+    expect(styled.strokeColor).toBe("#e03131");
+    expect(styled.type === "image" && atob(styled.src.split(",")[1])).toBe('<svg stroke="#e03131"/>');
+  });
+
+  it("no toca las imágenes normales", () => {
+    const image: ImageElement = createImageElement({ x: 0, y: 0 }, DEFAULT_ELEMENT_STYLE, "data:png", 10, 10);
+    const styled = applyStyleToElement(image, { ...DEFAULT_ELEMENT_STYLE, strokeColor: "#e03131" });
+    expect(styled.type === "image" && styled.src).toBe("data:png");
   });
 });

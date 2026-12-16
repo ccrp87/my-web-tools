@@ -91,6 +91,8 @@ export interface TextElement extends BaseElement {
 export interface ImageElement extends BaseElement {
   type: "image";
   src: string;
+  /** SVG original con `currentColor` de los iconos genéricos: el color de trazo los repinta. */
+  recolorSvg?: string;
 }
 
 export interface FrameElement extends BaseElement {

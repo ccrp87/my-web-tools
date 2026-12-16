@@ -1,6 +1,7 @@
 import { generateId, generateSeed } from "./id";
 import type { Bounds, ResizeHandle } from "./geometry";
 import { getElementBounds, getShapeEdgePoint, isBindableElement, unrotatePoint, getBoundsCenter } from "./geometry";
+import { buildRecoloredIconSrc } from "./svgIcon";
 import type { ArrowElement, ElementStyle, FrameElement, ImageElement, Point, SceneElement, ToolType } from "./types";
 
 type ShapeToolType = "rectangle" | "diamond" | "ellipse" | "line" | "arrow" | "text";
@@ -67,6 +68,18 @@ export function createImageElement(
   height: number,
 ): ImageElement {
   return { ...createBase(origin, style), type: "image", src, x: origin.x - width / 2, y: origin.y - height / 2, width, height };
+}
+
+/**
+ * Aplica el estilo a un elemento. Los iconos recoloreables se repintan con el
+ * color de trazo, para poder cambiarles el color después de insertarlos.
+ */
+export function applyStyleToElement(element: SceneElement, style: ElementStyle): SceneElement {
+  const styled: SceneElement = { ...element, ...style };
+  if (styled.type === "image" && styled.recolorSvg && style.strokeColor !== element.strokeColor) {
+    return { ...styled, src: buildRecoloredIconSrc(styled.recolorSvg, style.strokeColor) };
+  }
+  return styled;
 }
 
 /** Actualiza el punto final de una forma en construcción (rectángulo, elipse, línea, flecha). */

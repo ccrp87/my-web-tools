@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Canvas } from "./Canvas";
 import { CloudIconsPanel } from "./CloudIconsPanel";
-import { fetchCloudIconAsDataUrl } from "./lib/cloudIcons";
+import { fetchCloudIconAsDataUrl, fetchCloudIconSvg } from "./lib/cloudIcons";
+import { buildRecoloredIconSrc } from "./lib/svgIcon";
 import type { CloudIcon, CloudIconProvider } from "./lib/cloudIcons";
 import {
   alignElements,
+  applyStyleToElement,
   bringToFront,
   createImageElement,
   distributeElements,
@@ -44,6 +46,7 @@ import {
 } from "./lib/googleDriveBoards";
 import type { DriveSyncResult } from "./lib/googleDriveBoards";
 import { BoardStatus } from "./BoardStatus";
+import { useDriveFolderChooser } from "./useDriveFolderChooser";
 import type { DriveSyncStatus, LocalSaveStatus } from "./BoardStatus";
 import type { ImportedBoard } from "./lib/googleDriveBoards";
 import { isGoogleDriveCancellation } from "@/app/lib/googleDrive";
@@ -74,7 +77,7 @@ import { StylePanel } from "./StylePanel";
 import { Toolbar } from "./Toolbar";
 import { TopMenu } from "./TopMenu";
 import { DEFAULT_ELEMENT_STYLE, DEFAULT_VIEWPORT } from "./lib/types";
-import type { ElementStyle, SceneElement, ToolType, Viewport } from "./lib/types";
+import type { ElementStyle, ImageElement, SceneElement, ToolType, Viewport } from "./lib/types";
 import { ZoomControl } from "./ZoomControl";
 
 const AUTOSAVE_DELAY_MS: number = 400;
@@ -146,6 +149,7 @@ export function Whiteboard(): React.JSX.Element {
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const clipboardRef = useRef<SceneElement[]>([]);
   const isSiteDark = useSiteDarkMode();
+  const { chooseDriveFolder, driveFolderDialog } = useDriveFolderChooser();
 
   const effectiveBackgroundColor: string = backgroundColorAuto
     ? isSiteDark
@@ -411,7 +415,7 @@ export function Whiteboard(): React.JSX.Element {
         dispatch({
           type: "commit",
           elements: scene.elements.map((element) =>
-            selectedIdSet.has(element.id) ? { ...element, ...nextStyle } : element,
+            selectedIdSet.has(element.id) ? applyStyleToElement(element, nextStyle) : element,
           ),
           recordHistory: true,
         });
@@ -508,12 +512,20 @@ export function Whiteboard(): React.JSX.Element {
   const handleInsertCloudIcon = useCallback(
     async (icon: CloudIcon, provider: CloudIconProvider): Promise<void> => {
       try {
-        const src: string = await fetchCloudIconAsDataUrl(icon, provider.recolorable ? style.strokeColor : undefined);
         const center = {
           x: (window.innerWidth / 2 - viewport.offsetX) / viewport.zoom,
           y: (window.innerHeight / 2 - viewport.offsetY) / viewport.zoom,
         };
-        const element = createImageElement(center, style, src, CLOUD_ICON_SIZE, CLOUD_ICON_SIZE);
+        let element: ImageElement;
+        if (provider.recolorable) {
+          // Se guarda el SVG original para poder cambiarle el color luego desde "Trazo".
+          const rawSvg: string = await fetchCloudIconSvg(icon);
+          const src: string = buildRecoloredIconSrc(rawSvg, style.strokeColor);
+          element = { ...createImageElement(center, style, src, CLOUD_ICON_SIZE, CLOUD_ICON_SIZE), recolorSvg: rawSvg };
+        } else {
+          const src: string = await fetchCloudIconAsDataUrl(icon);
+          element = createImageElement(center, style, src, CLOUD_ICON_SIZE, CLOUD_ICON_SIZE);
+        }
         dispatch({ type: "commit", elements: [...scene.elements, element], recordHistory: true });
         dispatch({ type: "setSelection", ids: [element.id] });
         setTool("selection");
@@ -766,7 +778,12 @@ export function Whiteboard(): React.JSX.Element {
       }
       setBoardUploadStates((current) => ({ ...current, [id]: "working" }));
       try {
-        const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(board.name, board.elements, board.id);
+        const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(
+          board.name,
+          board.elements,
+          board.id,
+          chooseDriveFolder,
+        );
         setBoardUploadStates((current) => ({ ...current, [id]: uploaded ? "done" : "idle" }));
         if (uploaded) {
           setDriveLinks(readDriveLinks());
@@ -786,7 +803,7 @@ export function Whiteboard(): React.JSX.Element {
         setBoardUploadStates((current) => ({ ...current, [id]: "error" }));
       }
     },
-    [boards, activeBoardId],
+    [boards, activeBoardId, chooseDriveFolder],
   );
 
   const handleUploadCurrentToGoogleDrive = useCallback(async (): Promise<void> => {
@@ -803,7 +820,7 @@ export function Whiteboard(): React.JSX.Element {
     }
     const boardId: string = activeBoard ? activeBoard.id : generateId();
     try {
-      const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(name, elements, boardId);
+      const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(name, elements, boardId, chooseDriveFolder);
       if (!uploaded) {
         return;
       }
@@ -828,7 +845,7 @@ export function Whiteboard(): React.JSX.Element {
       }
       console.error("[pizarra] No se pudo subir la pizarra a Google Drive:", error);
     }
-  }, [activeBoard, activateBoard, scene.elements]);
+  }, [activeBoard, activateBoard, scene.elements, chooseDriveFolder]);
 
   const handleExportPng = useCallback(async () => {
     const blob = await exportSceneToPngBlob(scene.elements, effectiveBackgroundColor);
@@ -1200,6 +1217,8 @@ export function Whiteboard(): React.JSX.Element {
           onFitToContent={handleFitToContent}
         />
       </div>
+
+      {driveFolderDialog}
     </div>
   );
 }

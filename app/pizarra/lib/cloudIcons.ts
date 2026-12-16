@@ -5,6 +5,8 @@
 
 const ICONS_BASE_PATH: string = "/iconos-nube";
 
+import { applySvgColor, svgToDataUrl } from "./svgIcon";
+
 export interface CloudIcon {
   name: string;
   file: string;
@@ -75,9 +77,15 @@ export function filterCloudIconCategories(
     .filter((category) => category.icons.length > 0);
 }
 
-/** Sustituye `currentColor` por un color concreto (una imagen no hereda el color del documento). */
-export function applySvgColor(svg: string, color: string): string {
-  return svg.replace(/currentColor/g, color);
+export { applySvgColor } from "./svgIcon";
+
+/** Descarga el SVG original del icono (con `currentColor` si es recoloreable). */
+export async function fetchCloudIconSvg(icon: CloudIcon): Promise<string> {
+  const response: Response = await fetch(getCloudIconUrl(icon));
+  if (!response.ok) {
+    throw new Error(`No se pudo cargar el icono ${icon.name}.`);
+  }
+  return response.text();
 }
 
 /**
@@ -86,16 +94,6 @@ export function applySvgColor(svg: string, color: string): string {
  * Si se indica `color`, se aplica a los iconos que usan `currentColor`.
  */
 export async function fetchCloudIconAsDataUrl(icon: CloudIcon, color?: string): Promise<string> {
-  const response: Response = await fetch(getCloudIconUrl(icon));
-  if (!response.ok) {
-    throw new Error(`No se pudo cargar el icono ${icon.name}.`);
-  }
-  const rawSvg: string = await response.text();
-  const svg: string = color ? applySvgColor(rawSvg, color) : rawSvg;
-  const bytes: Uint8Array = new TextEncoder().encode(svg);
-  let binary: string = "";
-  bytes.forEach((byte: number) => {
-    binary += String.fromCharCode(byte);
-  });
-  return `data:image/svg+xml;base64,${btoa(binary)}`;
+  const rawSvg: string = await fetchCloudIconSvg(icon);
+  return svgToDataUrl(color ? applySvgColor(rawSvg, color) : rawSvg);
 }
