@@ -9,7 +9,7 @@ import {
   formatFileSize,
   isAcceptedImageType,
   isLargeFile,
-} from "./utils";
+} from "../lib/archivos";
 
 type Status = "idle" | "ready" | "processing" | "done" | "error";
 

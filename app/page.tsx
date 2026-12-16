@@ -11,9 +11,9 @@ interface Tool {
 const TOOLS: readonly Tool[] = [
   {
     href: "/imagen",
-    name: "Quitar fondo a imagen",
+    name: "Herramientas de imagen",
     description:
-      "Sube una imagen y descárgala con el fondo eliminado en PNG transparente.",
+      "Comprime, recorta y quita el fondo a tus imágenes en lote, sin subirlas a ningún servidor.",
   },
   {
     href: "/transcribir",
