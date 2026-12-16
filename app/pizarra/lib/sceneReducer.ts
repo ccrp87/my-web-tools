@@ -13,7 +13,7 @@ export type SceneAction =
   | { type: "setSelection"; ids: readonly string[] }
   | { type: "undo" }
   | { type: "redo" }
-  | { type: "load"; elements: SceneElement[] }
+  | { type: "load"; elements: readonly SceneElement[] }
   | { type: "clear" };
 
 export function createInitialSceneState(elements: readonly SceneElement[] = []): SceneState {

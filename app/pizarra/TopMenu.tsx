@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackgroundColorButton } from "./BackgroundColorButton";
-import { CloudUploadIcon, DownloadIcon, FolderOpenIcon, GridIcon, LibraryIcon, TrashIcon } from "./Icons";
+import { ChevronDownIcon, GridIcon, LibraryIcon, TrashIcon } from "./Icons";
+import { FileMenu } from "./FileMenu";
 import { LibraryPanel } from "./LibraryPanel";
 import type { CloudUploadState } from "./LibraryPanel";
 import { useDismissOnOutsideClick } from "./lib/useDismissOnOutsideClick";
@@ -10,6 +11,8 @@ import type { SavedBoard } from "./lib/storage";
 
 interface TopMenuProps {
   boards: readonly SavedBoard[];
+  activeBoardId: string | null;
+  driveFileIds: Readonly<Record<string, string>>;
   boardUploadStates: Readonly<Record<string, CloudUploadState>>;
   onUploadBoardToGoogleDrive: (id: string) => void;
   onUploadCurrentToGoogleDrive: () => void;
@@ -17,10 +20,13 @@ interface TopMenuProps {
   onOpenBoard: (id: string) => void;
   onDeleteBoard: (id: string) => void;
   onClearBoard: () => void;
+  onNewBoard: () => void;
+  onRenameBoard: (id: string) => void;
   onExportPng: () => void;
   onExportSvg: () => void;
   onExportJson: () => void;
   onImportJson: () => void;
+  onImportFromGoogleDrive: () => void;
   gridEnabled: boolean;
   onToggleGrid: () => void;
   effectiveBackgroundColor: string;
@@ -28,10 +34,14 @@ interface TopMenuProps {
   backgroundColorAuto: boolean;
   onSelectAutoBackground: () => void;
   onSelectBackgroundColor: (color: string) => void;
+  /** Avisa cuando se abre o se cierra cualquiera de los menús desplegables. */
+  onMenuOpenChange: (open: boolean) => void;
 }
 
 export function TopMenu({
   boards,
+  activeBoardId,
+  driveFileIds,
   boardUploadStates,
   onUploadBoardToGoogleDrive,
   onUploadCurrentToGoogleDrive,
@@ -39,10 +49,13 @@ export function TopMenu({
   onOpenBoard,
   onDeleteBoard,
   onClearBoard,
+  onNewBoard,
+  onRenameBoard,
   onExportPng,
   onExportSvg,
   onExportJson,
   onImportJson,
+  onImportFromGoogleDrive,
   gridEnabled,
   onToggleGrid,
   effectiveBackgroundColor,
@@ -50,6 +63,7 @@ export function TopMenu({
   backgroundColorAuto,
   onSelectAutoBackground,
   onSelectBackgroundColor,
+  onMenuOpenChange,
 }: TopMenuProps): React.JSX.Element {
   const [isLibraryOpen, setIsLibraryOpen] = useState<boolean>(false);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
@@ -59,33 +73,57 @@ export function TopMenu({
   const closeExport = useCallback((): void => setIsExportOpen(false), []);
   useDismissOnOutsideClick(libraryRef, isLibraryOpen, closeLibrary);
   useDismissOnOutsideClick(exportRef, isExportOpen, closeExport);
+  const [isBackgroundOpen, setIsBackgroundOpen] = useState<boolean>(false);
+  const isAnyMenuOpen: boolean = isLibraryOpen || isExportOpen || isBackgroundOpen;
+
+  useEffect(() => {
+    onMenuOpenChange(isAnyMenuOpen);
+  }, [isAnyMenuOpen, onMenuOpenChange]);
 
   return (
     <div className="pointer-events-auto flex items-start gap-2">
       <div ref={libraryRef} className="relative">
         <button
           type="button"
-          title="Mis pizarras"
+          title="Abrir y guardar pizarras"
+          aria-expanded={isLibraryOpen}
           onClick={() => {
             setIsLibraryOpen((open) => !open);
             setIsExportOpen(false);
           }}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/[.08] bg-white text-zinc-600 shadow-lg transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[.08]"
+          className="flex h-10 items-center gap-1.5 rounded-xl border border-black/[.08] bg-white pl-2.5 pr-2 text-sm font-medium text-zinc-700 shadow-lg transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-white/[.08]"
         >
           <LibraryIcon />
+          <span>Mis pizarras</span>
+          {boards.length > 0 && (
+            <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] font-medium leading-5 text-zinc-600 dark:bg-white/[.08] dark:text-zinc-300">
+              {boards.length}
+            </span>
+          )}
+          <span className={`text-zinc-400 transition-transform ${isLibraryOpen ? "rotate-180" : ""}`}>
+            <ChevronDownIcon />
+          </span>
         </button>
         {isLibraryOpen && (
           <div className="absolute left-0 top-full mt-2">
             <LibraryPanel
               boards={boards}
+              canvasBackgroundColor={effectiveBackgroundColor}
+              activeBoardId={activeBoardId}
+              driveFileIds={driveFileIds}
               uploadStates={boardUploadStates}
               onUploadToGoogleDrive={onUploadBoardToGoogleDrive}
               onSaveCurrentAsNew={onSaveCurrentAsNew}
+              onNewBoard={() => {
+                onNewBoard();
+                setIsLibraryOpen(false);
+              }}
               onOpen={(id) => {
                 onOpenBoard(id);
                 setIsLibraryOpen(false);
               }}
               onDelete={onDeleteBoard}
+              onRename={onRenameBoard}
               onClose={() => setIsLibraryOpen(false)}
             />
           </div>
@@ -93,72 +131,21 @@ export function TopMenu({
       </div>
 
       <div ref={exportRef} className="relative">
-        <button
-          type="button"
-          title="Exportar / Importar"
-          onClick={() => {
+        <FileMenu
+          isOpen={isExportOpen}
+          onToggle={() => {
             setIsExportOpen((open) => !open);
             setIsLibraryOpen(false);
           }}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/[.08] bg-white text-zinc-600 shadow-lg transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[.08]"
-        >
-          <DownloadIcon />
-        </button>
-        {isExportOpen && (
-          <div className="absolute left-0 top-full mt-2 flex w-44 flex-col gap-1 rounded-xl border border-black/[.08] bg-white p-1.5 text-sm shadow-lg dark:border-white/[.145] dark:bg-zinc-900">
-            <button
-              type="button"
-              onClick={() => {
-                onExportPng();
-                setIsExportOpen(false);
-              }}
-              className="rounded-lg px-2 py-1.5 text-left text-zinc-700 hover:bg-black/[.04] dark:text-zinc-200 dark:hover:bg-white/[.08]"
-            >
-              Exportar como PNG
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onExportSvg();
-                setIsExportOpen(false);
-              }}
-              className="rounded-lg px-2 py-1.5 text-left text-zinc-700 hover:bg-black/[.04] dark:text-zinc-200 dark:hover:bg-white/[.08]"
-            >
-              Exportar como SVG
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onExportJson();
-                setIsExportOpen(false);
-              }}
-              className="rounded-lg px-2 py-1.5 text-left text-zinc-700 hover:bg-black/[.04] dark:text-zinc-200 dark:hover:bg-white/[.08]"
-            >
-              Exportar como JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onUploadCurrentToGoogleDrive();
-                setIsExportOpen(false);
-              }}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-zinc-700 hover:bg-black/[.04] dark:text-zinc-200 dark:hover:bg-white/[.08]"
-            >
-              <CloudUploadIcon /> Subir a Google Drive
-            </button>
-            <div className="my-1 h-px bg-black/[.08] dark:bg-white/[.145]" />
-            <button
-              type="button"
-              onClick={() => {
-                onImportJson();
-                setIsExportOpen(false);
-              }}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-zinc-700 hover:bg-black/[.04] dark:text-zinc-200 dark:hover:bg-white/[.08]"
-            >
-              <FolderOpenIcon /> Importar JSON
-            </button>
-          </div>
-        )}
+          onClose={closeExport}
+          onUploadToGoogleDrive={onUploadCurrentToGoogleDrive}
+          onImportFromGoogleDrive={onImportFromGoogleDrive}
+          onNewBoard={onNewBoard}
+          onImportJson={onImportJson}
+          onExportPng={onExportPng}
+          onExportSvg={onExportSvg}
+          onExportJson={onExportJson}
+        />
       </div>
 
       <BackgroundColorButton
@@ -167,6 +154,7 @@ export function TopMenu({
         isAuto={backgroundColorAuto}
         onSelectAuto={onSelectAutoBackground}
         onSelectColor={onSelectBackgroundColor}
+        onOpenChange={setIsBackgroundOpen}
       />
 
       <button

@@ -22,6 +22,8 @@ import {
   clearGoogleDriveAccessToken,
   createDbmlFileInDrive,
   downloadDriveFileContent,
+  isGoogleDriveCancellation,
+  openGoogleDriveFolderPicker,
   getGoogleDriveAccessToken,
   openGoogleDrivePicker,
   updateDbmlFileInDrive,
@@ -358,10 +360,16 @@ export function DbmlEditor(): React.JSX.Element {
         if (openDriveFile) {
           await updateDbmlFileInDrive(accessToken, openDriveFile.id, code);
         } else {
+          const folder: DrivePickedFile | null = await openGoogleDriveFolderPicker(accessToken);
+          if (!folder) {
+            setSaveToDriveState("idle");
+            return;
+          }
           const createdFile = await createDbmlFileInDrive(
             accessToken,
             buildDiagramFileName("dbml"),
             code,
+            folder.id,
           );
           setOpenDriveFile(createdFile);
         }
@@ -370,6 +378,11 @@ export function DbmlEditor(): React.JSX.Element {
         setSaveToDriveState("done");
       } catch (error) {
         clearGoogleDriveAccessToken();
+        if (isGoogleDriveCancellation(error)) {
+          console.info("[dbml] Guardado en Google Drive cancelado:", error);
+          setSaveToDriveState("idle");
+          return;
+        }
         setExportError(
           error instanceof Error
             ? error.message
@@ -420,6 +433,11 @@ export function DbmlEditor(): React.JSX.Element {
         setOpenFromDriveState("done");
       } catch (error) {
         clearGoogleDriveAccessToken();
+        if (isGoogleDriveCancellation(error)) {
+          console.info("[dbml] Apertura desde Google Drive cancelada:", error);
+          setOpenFromDriveState("idle");
+          return;
+        }
         setExportError(
           error instanceof Error
             ? error.message

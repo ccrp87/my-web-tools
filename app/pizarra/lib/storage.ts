@@ -36,7 +36,7 @@ export function writePreferences(preferences: BoardPreferences): void {
 export interface SavedBoard {
   id: string;
   name: string;
-  elements: SceneElement[];
+  elements: readonly SceneElement[];
   updatedAt: number;
 }
 
@@ -77,4 +77,27 @@ export function writeSavedBoards(boards: readonly SavedBoard[]): void {
 /** Más recientes primero, para que lo último guardado aparezca arriba de la lista. */
 export function sortByUpdatedAtDesc(boards: readonly SavedBoard[]): SavedBoard[] {
   return [...boards].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+const ACTIVE_BOARD_STORAGE_KEY: string = "pizarra:active-board-id";
+
+/** Pizarra de "Mis pizarras" que está abierta y recibe los cambios automáticamente. */
+export function readActiveBoardId(): string | null {
+  try {
+    return window.localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeActiveBoardId(boardId: string | null): void {
+  try {
+    if (boardId) {
+      window.localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, boardId);
+    } else {
+      window.localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY);
+    }
+  } catch {
+    // El almacenamiento local puede no estar disponible (modo privado, cuota excedida, etc.).
+  }
 }

@@ -378,6 +378,42 @@ export function CloudUploadIcon(): React.JSX.Element {
   );
 }
 
+export function FileIcon(): React.JSX.Element {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </svg>
+  );
+}
+
+export function PlusIcon(): React.JSX.Element {
+  return (
+    <svg {...ICON_PROPS} width={16} height={16}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon(): React.JSX.Element {
+  return (
+    <svg {...ICON_PROPS} width={14} height={14}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+export function CloudDownloadIcon(): React.JSX.Element {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M7 18a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 9a4 4 0 0 1 0 8h-1" />
+      <path d="M12 12v8" />
+      <path d="M9 17l3 3 3-3" />
+    </svg>
+  );
+}
+
 export function CloudIconsIcon(): React.JSX.Element {
   return (
     <svg {...ICON_PROPS}>

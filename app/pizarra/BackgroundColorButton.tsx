@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDismissOnOutsideClick } from "./lib/useDismissOnOutsideClick";
 
 const CANVAS_BACKGROUND_COLORS: readonly string[] = ["#ffffff", "#f8f9fa", "#f5f3ff", "#fff9db", "#1e1e1e"];
@@ -11,6 +11,8 @@ interface BackgroundColorButtonProps {
   isAuto: boolean;
   onSelectAuto: () => void;
   onSelectColor: (color: string) => void;
+  /** Avisa al padre cuando el selector se abre o se cierra. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function BackgroundColorButton({
@@ -19,11 +21,16 @@ export function BackgroundColorButton({
   isAuto,
   onSelectAuto,
   onSelectColor,
+  onOpenChange,
 }: BackgroundColorButtonProps): React.JSX.Element {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const close = useCallback((): void => setIsOpen(false), []);
   useDismissOnOutsideClick(containerRef, isOpen, close);
+
+  useEffect(() => {
+    onOpenChange?.(isOpen);
+  }, [isOpen, onOpenChange]);
 
   return (
     <div ref={containerRef} className="relative">

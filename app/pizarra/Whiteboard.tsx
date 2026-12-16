@@ -28,13 +28,33 @@ import {
 } from "./lib/exportBoard";
 import { isColorDark } from "./lib/color";
 import { generateId } from "./lib/id";
-import { buildBoardFileName, uploadBoardToGoogleDrive } from "./lib/googleDriveBoards";
+import {
+  buildBoardFileName,
+  findBoardIdByDriveFileId,
+  forgetDriveFileId,
+  importBoardFromGoogleDrive,
+  isDriveFileMissing,
+  isDrivePending,
+  readDriveFileIds,
+  rememberDriveFileId,
+  setDrivePending,
+  syncBoardToGoogleDrive,
+  uploadBoardToGoogleDrive,
+} from "./lib/googleDriveBoards";
+import type { DriveSyncResult } from "./lib/googleDriveBoards";
+import { BoardStatus } from "./BoardStatus";
+import type { DriveSyncStatus, LocalSaveStatus } from "./BoardStatus";
+import type { ImportedBoard } from "./lib/googleDriveBoards";
+import { isGoogleDriveCancellation } from "@/app/lib/googleDrive";
+import type { DrivePickedFile } from "@/app/lib/googleDrive";
 import type { CloudUploadState } from "./LibraryPanel";
 import { createInitialSceneState, sceneReducer } from "./lib/sceneReducer";
 import {
+  readActiveBoardId,
   readCurrentBoard,
   readPreferences,
   readSavedBoards,
+  writeActiveBoardId,
   writeCurrentBoard,
   writePreferences,
   writeSavedBoards,
@@ -48,6 +68,8 @@ import type { ElementStyle, SceneElement, ToolType, Viewport } from "./lib/types
 import { ZoomControl } from "./ZoomControl";
 
 const AUTOSAVE_DELAY_MS: number = 400;
+/** Espera tras el último cambio antes de subirlo a Drive, para no hacer una petición por trazo. */
+const DRIVE_SYNC_DELAY_MS: number = 2500;
 const FIT_PADDING: number = 80;
 const MIN_ZOOM: number = 0.1;
 const MAX_ZOOM: number = 4;
@@ -94,7 +116,17 @@ export function Whiteboard(): React.JSX.Element {
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [boards, setBoards] = useState<SavedBoard[]>([]);
   const [isCloudIconsOpen, setIsCloudIconsOpen] = useState<boolean>(false);
+  /** Con un menú superior abierto se oculta el panel de estilo, que ocupa el mismo sitio. */
+  const [isTopMenuOpen, setIsTopMenuOpen] = useState<boolean>(false);
   const [boardUploadStates, setBoardUploadStates] = useState<Record<string, CloudUploadState>>({});
+  /** Pizarra activa de "Mis pizarras": los cambios se guardan en ella automáticamente. */
+  const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
+  const [driveFileIds, setDriveFileIds] = useState<Record<string, string>>({});
+  /** Elementos que ya están en Drive (misma referencia = sin cambios pendientes). */
+  const [driveSyncedElements, setDriveSyncedElements] = useState<readonly SceneElement[] | null>(null);
+  const [driveErrorElements, setDriveErrorElements] = useState<readonly SceneElement[] | null>(null);
+  const [isDriveSyncing, setIsDriveSyncing] = useState<boolean>(false);
+  const [driveNeedsAuth, setDriveNeedsAuth] = useState<boolean>(false);
   const [backgroundColor, setBackgroundColor] = useState<string>("#ffffff");
   const [backgroundColorAuto, setBackgroundColorAuto] = useState<boolean>(true);
   const [gridEnabled, setGridEnabled] = useState<boolean>(false);
@@ -111,11 +143,22 @@ export function Whiteboard(): React.JSX.Element {
     : backgroundColor;
 
   useEffect(() => {
-    const saved = readCurrentBoard();
-    if (saved && saved.length > 0) {
-      dispatch({ type: "load", elements: saved });
+    const savedBoards: SavedBoard[] = readSavedBoards();
+    const storedActiveId: string | null = readActiveBoardId();
+    const storedActive: SavedBoard | undefined = savedBoards.find((board) => board.id === storedActiveId);
+    if (storedActive) {
+      dispatch({ type: "load", elements: storedActive.elements });
+      setActiveBoardId(storedActive.id);
+      setDriveSyncedElements(isDrivePending(storedActive.id) ? null : storedActive.elements);
+    } else {
+      writeActiveBoardId(null);
+      const saved = readCurrentBoard();
+      if (saved && saved.length > 0) {
+        dispatch({ type: "load", elements: saved });
+      }
     }
-    setBoards(readSavedBoards());
+    setBoards(savedBoards);
+    setDriveFileIds(readDriveFileIds());
     const preferences = readPreferences();
     setBackgroundColor(preferences.backgroundColor);
     setBackgroundColorAuto(preferences.backgroundColorAuto);
@@ -130,6 +173,136 @@ export function Whiteboard(): React.JSX.Element {
     const timeoutId = window.setTimeout(() => writeCurrentBoard(scene.elements), AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timeoutId);
   }, [scene.elements]);
+
+  const activeBoard: SavedBoard | undefined = useMemo(
+    () => boards.find((board) => board.id === activeBoardId),
+    [boards, activeBoardId],
+  );
+  const activeDriveFileId: string | undefined = activeBoardId ? driveFileIds[activeBoardId] : undefined;
+  const isDriveDirty: boolean = activeDriveFileId !== undefined && driveSyncedElements !== scene.elements;
+  const hasDriveErrorForScene: boolean = driveErrorElements !== null && driveErrorElements === scene.elements;
+  const localSaveStatus: LocalSaveStatus = !activeBoard
+    ? "unsaved"
+    : activeBoard.elements === scene.elements
+      ? "saved"
+      : "saving";
+  const driveSyncStatus: DriveSyncStatus = !activeDriveFileId
+    ? "none"
+    : isDriveSyncing
+      ? "syncing"
+      : driveNeedsAuth && isDriveDirty
+        ? "needs-auth"
+        : hasDriveErrorForScene
+          ? "error"
+          : isDriveDirty
+            ? "pending"
+            : "synced";
+
+  const activateBoard = useCallback((boardId: string | null): void => {
+    setActiveBoardId(boardId);
+    writeActiveBoardId(boardId);
+    setDriveErrorElements(null);
+  }, []);
+
+  // Guarda cada cambio en la pizarra activa de "Mis pizarras".
+  useEffect(() => {
+    if (!activeBoard || activeBoard.elements === scene.elements) {
+      return;
+    }
+    const boardId: string = activeBoard.id;
+    const elements: readonly SceneElement[] = scene.elements;
+    const isLinkedToDrive: boolean = activeDriveFileId !== undefined;
+    const timeoutId = window.setTimeout(() => {
+      setBoards((current) => {
+        const next: SavedBoard[] = current.map((board) =>
+          board.id === boardId ? { ...board, elements, updatedAt: Date.now() } : board,
+        );
+        writeSavedBoards(next);
+        return next;
+      });
+      if (isLinkedToDrive) {
+        setDrivePending(boardId, true);
+      }
+    }, AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [activeBoard, activeDriveFileId, scene.elements]);
+
+  /** Guarda ya los cambios pendientes de la pizarra activa (antes de cambiar a otra). */
+  const flushActiveBoard = useCallback((): void => {
+    if (!activeBoard || activeBoard.elements === scene.elements) {
+      return;
+    }
+    const boardId: string = activeBoard.id;
+    const elements: readonly SceneElement[] = scene.elements;
+    setBoards((current) => {
+      const next: SavedBoard[] = current.map((board) =>
+        board.id === boardId ? { ...board, elements, updatedAt: Date.now() } : board,
+      );
+      writeSavedBoards(next);
+      return next;
+    });
+    if (activeDriveFileId) {
+      setDrivePending(boardId, true);
+    }
+  }, [activeBoard, activeDriveFileId, scene.elements]);
+
+  const syncActiveBoardToDrive = useCallback(
+    async (interactive: boolean): Promise<void> => {
+      if (!activeBoard || !activeDriveFileId) {
+        return;
+      }
+      const boardId: string = activeBoard.id;
+      const elements: readonly SceneElement[] = scene.elements;
+      setIsDriveSyncing(true);
+      try {
+        const result: DriveSyncResult = await syncBoardToGoogleDrive(
+          activeDriveFileId,
+          activeBoard.name,
+          elements,
+          interactive,
+        );
+        if (result === "needs-auth") {
+          setDriveNeedsAuth(true);
+          return;
+        }
+        setDriveNeedsAuth(false);
+        setDriveErrorElements(null);
+        setDriveSyncedElements(elements);
+        setDrivePending(boardId, false);
+      } catch (error: unknown) {
+        if (isGoogleDriveCancellation(error)) {
+          console.info("[pizarra] Reconexión con Google Drive cancelada:", error);
+          return;
+        }
+        if (isDriveFileMissing(error)) {
+          console.info("[pizarra] El archivo de Drive ya no existe; la pizarra queda solo en este equipo.");
+          forgetDriveFileId(boardId);
+          setDriveFileIds(readDriveFileIds());
+          return;
+        }
+        console.error("[pizarra] No se pudo sincronizar la pizarra con Google Drive:", error);
+        setDriveErrorElements(elements);
+      } finally {
+        setIsDriveSyncing(false);
+      }
+    },
+    [activeBoard, activeDriveFileId, scene.elements],
+  );
+
+  // Sube a Drive los cambios de la pizarra activa si está vinculada a un archivo.
+  useEffect(() => {
+    if (!isDriveDirty || isDriveSyncing || driveNeedsAuth || hasDriveErrorForScene) {
+      return;
+    }
+    const timeoutId = window.setTimeout(() => {
+      void syncActiveBoardToDrive(false);
+    }, DRIVE_SYNC_DELAY_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [isDriveDirty, isDriveSyncing, driveNeedsAuth, hasDriveErrorForScene, syncActiveBoardToDrive]);
+
+  const handleReconnectDrive = useCallback((): void => {
+    void syncActiveBoardToDrive(true);
+  }, [syncActiveBoardToDrive]);
 
   useEffect(() => {
     if (!hasLoadedRef.current) {
@@ -406,14 +579,20 @@ export function Whiteboard(): React.JSX.Element {
   }, [scene.elements.length]);
 
   const handleSaveCurrentAsNew = useCallback(() => {
-    const name: string | null = window.prompt("Nombre para esta pizarra:", "");
+    const name: string | null = activeBoard
+      ? window.prompt(
+          `Nombre de la copia nueva.\n"${activeBoard.name}" se queda como está y la copia pasa a ser la pizarra activa:`,
+          `${activeBoard.name} (copia)`,
+        )
+      : window.prompt("Nombre para esta pizarra:", "");
     if (!name) {
       return;
     }
+    flushActiveBoard();
     const board: SavedBoard = {
       id: generateId(),
       name,
-      elements: [...scene.elements],
+      elements: scene.elements,
       updatedAt: Date.now(),
     };
     setBoards((current) => {
@@ -421,26 +600,79 @@ export function Whiteboard(): React.JSX.Element {
       writeSavedBoards(next);
       return next;
     });
-  }, [scene.elements]);
+    activateBoard(board.id);
+  }, [activeBoard, activateBoard, flushActiveBoard, scene.elements]);
+
+  const handleRenameBoard = useCallback(
+    (id: string): void => {
+      const board: SavedBoard | undefined = boards.find((candidate) => candidate.id === id);
+      if (!board) {
+        return;
+      }
+      const name: string | undefined = window.prompt("Nuevo nombre de la pizarra:", board.name)?.trim();
+      if (!name || name === board.name) {
+        return;
+      }
+      setBoards((current) => {
+        const next: SavedBoard[] = current.map((candidate) => (candidate.id === id ? { ...candidate, name } : candidate));
+        writeSavedBoards(next);
+        return next;
+      });
+      // Si está en Drive, el nombre del archivo se actualiza en la próxima sincronización.
+      if (driveFileIds[id]) {
+        setDrivePending(id, true);
+        if (id === activeBoardId) {
+          setDriveSyncedElements(null);
+        }
+      }
+    },
+    [boards, driveFileIds, activeBoardId],
+  );
+
+  const handleNewBoard = useCallback((): void => {
+    if (
+      !activeBoard &&
+      scene.elements.length > 0 &&
+      !window.confirm("La pizarra actual no está guardada y se perderá. ¿Empezar una nueva?")
+    ) {
+      return;
+    }
+    flushActiveBoard();
+    dispatch({ type: "load", elements: [] });
+    activateBoard(null);
+    setDriveSyncedElements(null);
+  }, [activeBoard, activateBoard, flushActiveBoard, scene.elements.length]);
 
   const handleOpenBoard = useCallback(
     (id: string) => {
       const board = boards.find((candidate) => candidate.id === id);
-      if (!board) {
+      if (!board || id === activeBoardId) {
         return;
       }
+      flushActiveBoard();
       dispatch({ type: "load", elements: board.elements });
+      activateBoard(id);
+      setDriveSyncedElements(isDrivePending(id) ? null : board.elements);
     },
-    [boards],
+    [boards, activeBoardId, activateBoard, flushActiveBoard],
   );
 
-  const handleDeleteBoard = useCallback((id: string) => {
-    setBoards((current) => {
-      const next = current.filter((board) => board.id !== id);
-      writeSavedBoards(next);
-      return next;
-    });
-  }, []);
+  const handleDeleteBoard = useCallback(
+    (id: string) => {
+      setBoards((current) => {
+        const next = current.filter((board) => board.id !== id);
+        writeSavedBoards(next);
+        return next;
+      });
+      // El archivo de Drive no se borra; solo deja de estar vinculado.
+      forgetDriveFileId(id);
+      setDriveFileIds(readDriveFileIds());
+      if (id === activeBoardId) {
+        activateBoard(null);
+      }
+    },
+    [activeBoardId, activateBoard],
+  );
 
   const handleUploadBoardToGoogleDrive = useCallback(
     async (id: string): Promise<void> => {
@@ -450,32 +682,69 @@ export function Whiteboard(): React.JSX.Element {
       }
       setBoardUploadStates((current) => ({ ...current, [id]: "working" }));
       try {
-        await uploadBoardToGoogleDrive(board.name, board.elements, board.id);
-        setBoardUploadStates((current) => ({ ...current, [id]: "done" }));
+        const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(board.name, board.elements, board.id);
+        setBoardUploadStates((current) => ({ ...current, [id]: uploaded ? "done" : "idle" }));
+        if (uploaded) {
+          setDriveFileIds(readDriveFileIds());
+          setDriveNeedsAuth(false);
+          setDrivePending(id, false);
+          if (id === activeBoardId) {
+            setDriveSyncedElements(board.elements);
+          }
+        }
       } catch (error: unknown) {
+        if (isGoogleDriveCancellation(error)) {
+          console.info("[pizarra] Subida a Google Drive cancelada:", error);
+          setBoardUploadStates((current) => ({ ...current, [id]: "idle" }));
+          return;
+        }
+        console.error("[pizarra] No se pudo subir la pizarra a Google Drive:", error);
         setBoardUploadStates((current) => ({ ...current, [id]: "error" }));
-        window.alert(error instanceof Error ? error.message : "No se pudo subir la pizarra a Google Drive.");
       }
     },
-    [boards],
+    [boards, activeBoardId],
   );
 
   const handleUploadCurrentToGoogleDrive = useCallback(async (): Promise<void> => {
     if (scene.elements.length === 0) {
-      window.alert("La pizarra está vacía; no hay nada que subir.");
+      console.info("[pizarra] La pizarra está vacía; no hay nada que subir.");
       return;
     }
-    const name: string | null = window.prompt("Nombre del archivo en Google Drive:", "pizarra");
+    const elements: readonly SceneElement[] = scene.elements;
+    const name: string | null = activeBoard
+      ? activeBoard.name
+      : window.prompt("Nombre de la pizarra (se guarda en Mis pizarras y en Google Drive):", "pizarra");
     if (!name) {
       return;
     }
+    const boardId: string = activeBoard ? activeBoard.id : generateId();
     try {
-      await uploadBoardToGoogleDrive(name, scene.elements);
-      window.alert(`Pizarra subida a Google Drive: ${buildBoardFileName(name)}`);
+      const uploaded: DrivePickedFile | null = await uploadBoardToGoogleDrive(name, elements, boardId);
+      if (!uploaded) {
+        return;
+      }
+      console.info(`[pizarra] Pizarra subida a Google Drive: ${buildBoardFileName(name)}`);
+      if (!activeBoard) {
+        const board: SavedBoard = { id: boardId, name, elements, updatedAt: Date.now() };
+        setBoards((current) => {
+          const next: SavedBoard[] = [...current, board];
+          writeSavedBoards(next);
+          return next;
+        });
+        activateBoard(boardId);
+      }
+      setDriveFileIds(readDriveFileIds());
+      setDriveNeedsAuth(false);
+      setDrivePending(boardId, false);
+      setDriveSyncedElements(elements);
     } catch (error: unknown) {
-      window.alert(error instanceof Error ? error.message : "No se pudo subir la pizarra a Google Drive.");
+      if (isGoogleDriveCancellation(error)) {
+        console.info("[pizarra] Subida a Google Drive cancelada:", error);
+        return;
+      }
+      console.error("[pizarra] No se pudo subir la pizarra a Google Drive:", error);
     }
-  }, [scene.elements]);
+  }, [activeBoard, activateBoard, scene.elements]);
 
   const handleExportPng = useCallback(async () => {
     const blob = await exportSceneToPngBlob(scene.elements, effectiveBackgroundColor);
@@ -510,14 +779,56 @@ export function Whiteboard(): React.JSX.Element {
       try {
         const parsed: unknown = JSON.parse(String(reader.result));
         if (Array.isArray(parsed)) {
+          flushActiveBoard();
           dispatch({ type: "load", elements: parsed as SceneElement[] });
+          activateBoard(null);
         }
       } catch {
         window.alert("El archivo no contiene una pizarra válida.");
       }
     };
     reader.readAsText(file);
-  }, []);
+  }, [activateBoard, flushActiveBoard]);
+
+  const handleImportFromGoogleDrive = useCallback(async (): Promise<void> => {
+    try {
+      const imported: ImportedBoard | null = await importBoardFromGoogleDrive();
+      if (!imported) {
+        return;
+      }
+      // Si ese archivo ya estaba vinculado a una pizarra local, se reutiliza en vez de duplicarla.
+      const linkedId: string | undefined = findBoardIdByDriveFileId(imported.fileId);
+      const boardId: string =
+        linkedId && boards.some((board) => board.id === linkedId) ? linkedId : generateId();
+      const board: SavedBoard = {
+        id: boardId,
+        name: imported.name,
+        elements: imported.elements,
+        updatedAt: Date.now(),
+      };
+      flushActiveBoard();
+      setBoards((current) => {
+        const next: SavedBoard[] = current.some((candidate) => candidate.id === boardId)
+          ? current.map((candidate) => (candidate.id === boardId ? board : candidate))
+          : [...current, board];
+        writeSavedBoards(next);
+        return next;
+      });
+      rememberDriveFileId(boardId, imported.fileId);
+      setDrivePending(boardId, false);
+      setDriveFileIds(readDriveFileIds());
+      dispatch({ type: "load", elements: imported.elements });
+      activateBoard(boardId);
+      setDriveSyncedElements(imported.elements);
+      setDriveNeedsAuth(false);
+    } catch (error: unknown) {
+      if (isGoogleDriveCancellation(error)) {
+        console.info("[pizarra] Importación desde Google Drive cancelada:", error);
+        return;
+      }
+      console.error("[pizarra] No se pudo importar la pizarra desde Google Drive:", error);
+    }
+  }, [boards, activateBoard, flushActiveBoard]);
 
   const handleFitToContent = useCallback(() => {
     const targetElements = selectedElements.length > 0 ? selectedElements : scene.elements;
@@ -667,7 +978,8 @@ export function Whiteboard(): React.JSX.Element {
       : selectedElements.some((element) => element.type === "rectangle" || element.type === "ellipse"));
   const canGroup: boolean = selectedElements.length >= 2;
   const canUngroup: boolean = selectedElements.some((element) => element.groupId !== null);
-  const showStylePanel: boolean = (tool !== "selection" && tool !== "eraser") || selectedElements.length > 0;
+  const showStylePanel: boolean =
+    !isTopMenuOpen && ((tool !== "selection" && tool !== "eraser") || selectedElements.length > 0);
   const showRoundness: boolean =
     tool === "rectangle" || selectedElements.some((element) => element.type === "rectangle");
   const canAlign: boolean = selectedElements.length >= 2;
@@ -698,6 +1010,8 @@ export function Whiteboard(): React.JSX.Element {
       <div className="pointer-events-none absolute left-3 top-3 z-10">
         <TopMenu
           boards={boards}
+          activeBoardId={activeBoard ? activeBoard.id : null}
+          driveFileIds={driveFileIds}
           boardUploadStates={boardUploadStates}
           onUploadBoardToGoogleDrive={handleUploadBoardToGoogleDrive}
           onUploadCurrentToGoogleDrive={handleUploadCurrentToGoogleDrive}
@@ -705,10 +1019,13 @@ export function Whiteboard(): React.JSX.Element {
           onOpenBoard={handleOpenBoard}
           onDeleteBoard={handleDeleteBoard}
           onClearBoard={handleClearBoard}
+          onNewBoard={handleNewBoard}
+          onRenameBoard={handleRenameBoard}
           onExportPng={handleExportPng}
           onExportSvg={handleExportSvg}
           onExportJson={handleExportJson}
           onImportJson={handleImportJsonClick}
+          onImportFromGoogleDrive={handleImportFromGoogleDrive}
           gridEnabled={gridEnabled}
           onToggleGrid={() => setGridEnabled((enabled) => !enabled)}
           effectiveBackgroundColor={effectiveBackgroundColor}
@@ -719,6 +1036,23 @@ export function Whiteboard(): React.JSX.Element {
             setBackgroundColorAuto(false);
             setBackgroundColor(color);
           }}
+          onMenuOpenChange={setIsTopMenuOpen}
+        />
+      </div>
+
+      {/* Estado de guardado en la esquina inferior izquierda, libre de las barras superiores. */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-10">
+        <BoardStatus
+          boardName={activeBoard ? activeBoard.name : null}
+          localStatus={localSaveStatus}
+          driveStatus={driveSyncStatus}
+          onSaveBoard={handleSaveCurrentAsNew}
+          onRenameBoard={() => {
+            if (activeBoard) {
+              handleRenameBoard(activeBoard.id);
+            }
+          }}
+          onReconnectDrive={handleReconnectDrive}
         />
       </div>
 

@@ -8,6 +8,7 @@
 
 const DRIVE_FILE_SCOPE: string = "https://www.googleapis.com/auth/drive.file";
 const DBML_MIME_TYPE: string = "text/plain";
+const FOLDER_MIME_TYPE: string = "application/vnd.google-apps.folder";
 
 export interface DrivePickedFile {
   id: string;
@@ -112,6 +113,22 @@ export function getGooglePickerApiKey(): string {
 
 let cachedAccessToken: string | null = null;
 
+/** El usuario cerró o rechazó la ventana de Google: no es un error que mostrar. */
+export class GoogleDriveCancelledError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GoogleDriveCancelledError";
+  }
+}
+
+export function isGoogleDriveCancellation(error: unknown): boolean {
+  return error instanceof GoogleDriveCancelledError;
+}
+
+/** Tipos de error de Google Identity Services que equivalen a cancelar. */
+const CANCELLATION_ERROR_TYPES: ReadonlySet<string> = new Set<string>(["popup_closed", "popup_failed_to_open"]);
+const CANCELLATION_RESPONSE_ERRORS: ReadonlySet<string> = new Set<string>(["access_denied"]);
+
 /**
  * Pide un token de acceso de Google con el scope `drive.file`. Reutiliza el
  * token de la sesión del navegador mientras sea válido; si una llamada a la
@@ -128,6 +145,10 @@ export async function getGoogleDriveAccessToken(): Promise<string> {
       client_id: clientId,
       scope: DRIVE_FILE_SCOPE,
       callback: (response) => {
+        if (response.error && CANCELLATION_RESPONSE_ERRORS.has(response.error)) {
+          reject(new GoogleDriveCancelledError(`Autorización de Google cancelada (${response.error}).`));
+          return;
+        }
         if (response.error || !response.access_token) {
           reject(new Error("No se pudo autorizar el acceso a Google Drive."));
           return;
@@ -136,6 +157,10 @@ export async function getGoogleDriveAccessToken(): Promise<string> {
         resolve(response.access_token);
       },
       error_callback: (error) => {
+        if (error?.type && CANCELLATION_ERROR_TYPES.has(error.type)) {
+          reject(new GoogleDriveCancelledError(error.message ?? "Ventana de Google cerrada."));
+          return;
+        }
         reject(
           new Error(
             error?.message ?? "No se pudo autorizar el acceso a Google Drive.",
@@ -145,6 +170,11 @@ export async function getGoogleDriveAccessToken(): Promise<string> {
     });
     tokenClient.requestAccessToken();
   });
+}
+
+/** Token ya concedido en esta sesión, sin abrir ninguna ventana (para sincronizar en segundo plano). */
+export function peekGoogleDriveAccessToken(): string | null {
+  return cachedAccessToken;
 }
 
 export function clearGoogleDriveAccessToken(): void {
@@ -159,23 +189,61 @@ export class GoogleDriveHttpError extends Error {
   }
 }
 
-/** Crea un archivo nuevo en Drive y devuelve su id/nombre para poder actualizarlo después. */
+const MULTIPART_BOUNDARY: string = "-------drive-upload-boundary";
+
+/** Cuerpo `multipart/related` con metadatos JSON y contenido, como pide la API de subida de Drive. */
+function buildMultipartBody(metadata: Readonly<Record<string, unknown>>, content: string, mimeType: string): string {
+  return (
+    `--${MULTIPART_BOUNDARY}\r\n` +
+    "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
+    `${JSON.stringify(metadata)}\r\n` +
+    `--${MULTIPART_BOUNDARY}\r\n` +
+    `Content-Type: ${mimeType}\r\n\r\n` +
+    `${content}\r\n` +
+    `--${MULTIPART_BOUNDARY}--`
+  );
+}
+
+/** Sobrescribe contenido y nombre de un archivo de Drive en una sola petición. */
+export async function updateDriveFileWithName(
+  accessToken: string,
+  fileId: string,
+  fileName: string,
+  content: string,
+  mimeType: string,
+): Promise<void> {
+  const response = await fetch(
+    `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=multipart`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": `multipart/related; boundary=${MULTIPART_BOUNDARY}`,
+      },
+      body: buildMultipartBody({ name: fileName }, content, mimeType),
+    },
+  );
+
+  if (!response.ok) {
+    throw new GoogleDriveHttpError("No se pudo actualizar el archivo en Google Drive.", response.status);
+  }
+}
+
+/**
+ * Crea un archivo nuevo en Drive y devuelve su id/nombre para poder actualizarlo
+ * después. Sin `folderId`, el archivo queda en la raíz de "Mi unidad".
+ */
 export async function createDriveFile(
   accessToken: string,
   fileName: string,
   content: string,
   mimeType: string,
+  folderId?: string,
 ): Promise<DrivePickedFile> {
-  const boundary: string = "-------drive-upload-boundary";
-  const metadata = { name: fileName, mimeType };
-  const body: string =
-    `--${boundary}\r\n` +
-    "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
-    `${JSON.stringify(metadata)}\r\n` +
-    `--${boundary}\r\n` +
-    `Content-Type: ${mimeType}\r\n\r\n` +
-    `${content}\r\n` +
-    `--${boundary}--`;
+  const metadata: { name: string; mimeType: string; parents?: string[] } = folderId
+    ? { name: fileName, mimeType, parents: [folderId] }
+    : { name: fileName, mimeType };
+  const body: string = buildMultipartBody(metadata, content, mimeType);
 
   const response = await fetch(
     "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name",
@@ -183,7 +251,7 @@ export async function createDriveFile(
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        "Content-Type": `multipart/related; boundary=${boundary}`,
+        "Content-Type": `multipart/related; boundary=${MULTIPART_BOUNDARY}`,
       },
       body,
     },
@@ -223,17 +291,64 @@ export function createDbmlFileInDrive(
   accessToken: string,
   fileName: string,
   content: string,
+  folderId?: string,
 ): Promise<DrivePickedFile> {
-  return createDriveFile(accessToken, fileName, content, DBML_MIME_TYPE);
+  return createDriveFile(accessToken, fileName, content, DBML_MIME_TYPE, folderId);
 }
 
 export function updateDbmlFileInDrive(accessToken: string, fileId: string, content: string): Promise<void> {
   return updateDriveFile(accessToken, fileId, content, DBML_MIME_TYPE);
 }
 
-/** Abre el selector de archivos de Google; resuelve `null` si el usuario cancela. */
-export async function openGoogleDrivePicker(
+interface DocsViewInstance {
+  setMimeTypes: (mimeTypes: string) => DocsViewInstance;
+  setIncludeFolders: (include: boolean) => DocsViewInstance;
+  setSelectFolderEnabled: (enabled: boolean) => DocsViewInstance;
+}
+
+type ConfigurarVista = (
+  DocsView: new (viewId?: string) => DocsViewInstance,
+  viewIds: { FOLDERS: string },
+) => DocsViewInstance;
+
+/** Abre el selector de archivos de Google filtrado por tipos MIME; `null` si se cancela. */
+export function openGoogleDriveFilePicker(
   accessToken: string,
+  mimeTypes: string,
+  titulo: string,
+): Promise<DrivePickedFile | null> {
+  return showGooglePicker(accessToken, (DocsView) => new DocsView().setMimeTypes(mimeTypes), titulo);
+}
+
+/** Abre el selector de archivos DBML/SQL; resuelve `null` si el usuario cancela. */
+export function openGoogleDrivePicker(accessToken: string): Promise<DrivePickedFile | null> {
+  return openGoogleDriveFilePicker(
+    accessToken,
+    "text/plain,text/x-sql,application/octet-stream",
+    "Selecciona un archivo",
+  );
+}
+
+/**
+ * Abre el Picker en modo carpeta. Elegir la carpeta concede a la app (scope
+ * `drive.file`) permiso para crear archivos dentro. Resuelve `null` si se cancela.
+ */
+export function openGoogleDriveFolderPicker(accessToken: string): Promise<DrivePickedFile | null> {
+  return showGooglePicker(
+    accessToken,
+    (DocsView, viewIds) =>
+      new DocsView(viewIds.FOLDERS)
+        .setMimeTypes(FOLDER_MIME_TYPE)
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(true),
+    "Elige la carpeta de Google Drive donde guardar",
+  );
+}
+
+async function showGooglePicker(
+  accessToken: string,
+  configurarVista: ConfigurarVista,
+  titulo: string,
 ): Promise<DrivePickedFile | null> {
   await ensureGooglePickerLoaded();
   const apiKey = getGooglePickerApiKey();
@@ -252,13 +367,15 @@ export async function openGoogleDrivePicker(
     setDeveloperKey: (key: string) => PickerBuilderInstance;
     setAppId: (appId: string) => PickerBuilderInstance;
     setCallback: (callback: (data: PickerResponse) => void) => PickerBuilderInstance;
+    setTitle: (title: string) => PickerBuilderInstance;
     build: () => { setVisible: (visible: boolean) => void };
   }
 
   const google = window.google as unknown as {
     picker: {
       PickerBuilder: new () => PickerBuilderInstance;
-      DocsView: new () => { setMimeTypes: (mimeTypes: string) => unknown };
+      DocsView: new (viewId?: string) => DocsViewInstance;
+      ViewId: { FOLDERS: string };
       Action: { PICKED: string; CANCEL: string };
     };
   };
@@ -271,11 +388,10 @@ export async function openGoogleDrivePicker(
 
   return new Promise<DrivePickedFile | null>((resolve, reject) => {
     try {
-      const view = new google.picker.DocsView().setMimeTypes(
-        "text/plain,text/x-sql,application/octet-stream",
-      );
+      const view: DocsViewInstance = configurarVista(google.picker.DocsView, google.picker.ViewId);
       const picker = new google.picker.PickerBuilder()
         .addView(view)
+        .setTitle(titulo)
         .setOAuthToken(accessToken)
         .setDeveloperKey(apiKey)
         .setAppId(projectNumber)
@@ -289,7 +405,7 @@ export async function openGoogleDrivePicker(
         .build();
       picker.setVisible(true);
     } catch {
-      reject(new Error("No se pudo abrir el selector de archivos de Google Drive."));
+      reject(new Error("No se pudo abrir el selector de Google Drive."));
     }
   });
 }
@@ -299,12 +415,12 @@ export async function downloadDriveFileContent(
   fileId: string,
 ): Promise<string> {
   const response = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
 
   if (!response.ok) {
-    throw new Error("No se pudo descargar el archivo desde Google Drive.");
+    throw new GoogleDriveHttpError("No se pudo descargar el archivo desde Google Drive.", response.status);
   }
   return response.text();
 }
