@@ -1,27 +1,60 @@
 import type { Metadata } from "next";
-import { BackgroundRemover } from "./BackgroundRemover";
+import { CatalogoHerramientas } from "./CatalogoHerramientas";
+import { Icono } from "./components/Iconos";
 
 export const metadata: Metadata = {
-  title: "Quitar fondo a imagen",
+  title: "Herramientas de imagen",
   description:
-    "Elimina el fondo de una imagen directamente en el navegador y descárgala en PNG con fondo transparente.",
+    "Comprime, recorta y quita el fondo a tus imágenes directamente en el navegador, sin subirlas a ningún servidor.",
 };
 
-export default function QuitarFondoImagenPage() {
+interface Paso {
+  titulo: string;
+  texto: string;
+}
+
+const PASOS: readonly Paso[] = [
+  { titulo: "Arrastra tus imágenes", texto: "Una o muchas a la vez: JPG, PNG o WEBP." },
+  { titulo: "Ajusta y previsualiza", texto: "Ves el resultado y el peso final antes de descargar." },
+  { titulo: "Descarga en ZIP", texto: "Una por una o todas juntas en un solo archivo." },
+];
+
+export default function HerramientasImagenPage(): React.JSX.Element {
   return (
-    <div className="flex flex-col flex-1 items-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center gap-8 py-16 px-6 sm:px-16">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight text-black dark:text-zinc-50">
-            Quitar fondo a imagen
+    <div className="flex flex-1 flex-col items-center bg-zinc-50 font-sans dark:bg-black">
+      <main className="flex w-full max-w-6xl flex-1 flex-col items-center gap-10 px-6 py-16 sm:px-10">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-[13px] font-medium text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300">
+            <Icono nombre="candado" tamano={14} />
+            Tus imágenes nunca salen de tu equipo
+          </span>
+          <h1 className="text-4xl font-bold tracking-tight text-black sm:text-5xl dark:text-zinc-50">
+            Herramientas de imagen
           </h1>
-          <p className="max-w-md text-base leading-7 text-zinc-600 dark:text-zinc-400">
-            Sube una imagen, elimina su fondo y descarga el resultado en PNG
-            con fondo transparente. Todo el procesamiento ocurre en tu
-            navegador.
+          <p className="max-w-xl text-lg leading-7 text-zinc-600 dark:text-zinc-400">
+            Comprime, recorta y edita varias imágenes a la vez. Todo el procesamiento ocurre en tu navegador, sin
+            subir nada a un servidor.
           </p>
         </div>
-        <BackgroundRemover />
+
+        <CatalogoHerramientas />
+
+        <section className="flex w-full flex-col gap-5 rounded-2xl border border-black/[.08] bg-background p-8 dark:border-white/[.145]">
+          <h2 className="text-xl font-semibold text-black dark:text-zinc-50">Cómo funciona</h2>
+          <ol className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-6">
+            {PASOS.map((paso: Paso, indice: number) => (
+              <li key={paso.titulo} className="flex gap-3.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background">
+                  {indice + 1}
+                </span>
+                <span className="flex flex-col gap-1">
+                  <span className="text-[15px] font-semibold text-black dark:text-zinc-50">{paso.titulo}</span>
+                  <span className="text-sm leading-5 text-zinc-600 dark:text-zinc-400">{paso.texto}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
       </main>
     </div>
   );

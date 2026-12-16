@@ -5,7 +5,7 @@ const browserNodeStub: string = "./browser-node-stub.js";
 /** Rutas antiguas → rutas cortas actuales (se conservan los enlaces ya compartidos). */
 const RUTAS_RENOMBRADAS: ReadonlyArray<readonly [string, string]> = [
   ["/farmacia", "/masbarato"],
-  ["/quitar-fondo-imagen", "/imagen"],
+  ["/quitar-fondo-imagen", "/imagen/quitar-fondo"],
   ["/procesar-video", "/video"],
   ["/transcribir-audio", "/transcribir"],
   ["/diagramas-mermaid", "/mermaid"],

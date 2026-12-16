@@ -5,7 +5,7 @@ Permitir al usuario subir una imagen y descargar la misma imagen
 con el fondo eliminado (PNG transparente).
 
 ## Ruta
-/imagen
+/imagen/quitar-fondo (antes /imagen; /quitar-fondo-imagen redirige aquí)
 
 ## Comportamiento
 1. El usuario ve un área para subir/arrastrar una imagen.
