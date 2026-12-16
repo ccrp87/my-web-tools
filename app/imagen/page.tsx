@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { CatalogoHerramientas } from "./CatalogoHerramientas";
 import { Icono } from "./components/Iconos";
+import { HERRAMIENTAS_IMAGEN } from "./herramientas";
+import type { HerramientaImagen } from "./herramientas";
+import { crearResolverRutas } from "./lib/rutas";
 
 export const metadata: Metadata = {
   title: "Herramientas de imagen",
@@ -19,7 +22,14 @@ const PASOS: readonly Paso[] = [
   { titulo: "Descarga en ZIP", texto: "Una por una o todas juntas en un solo archivo." },
 ];
 
-export default function HerramientasImagenPage(): React.JSX.Element {
+export default async function HerramientasImagenPage(): Promise<React.JSX.Element> {
+  const resolver: (ruta: string) => string = await crearResolverRutas();
+  const herramientas: HerramientaImagen[] = HERRAMIENTAS_IMAGEN.map(
+    (herramienta: HerramientaImagen): HerramientaImagen => ({
+      ...herramienta,
+      ruta: herramienta.ruta ? resolver(herramienta.ruta) : null,
+    }),
+  );
   return (
     <div className="flex flex-1 flex-col items-center bg-zinc-50 font-sans dark:bg-black">
       <main className="flex w-full max-w-6xl flex-1 flex-col items-center gap-10 px-6 py-16 sm:px-10">
@@ -37,7 +47,7 @@ export default function HerramientasImagenPage(): React.JSX.Element {
           </p>
         </div>
 
-        <CatalogoHerramientas />
+        <CatalogoHerramientas herramientas={herramientas} />
 
         <section className="flex w-full flex-col gap-5 rounded-2xl border border-black/[.08] bg-background p-8 dark:border-white/[.145]">
           <h2 className="text-xl font-semibold text-black dark:text-zinc-50">Cómo funciona</h2>
