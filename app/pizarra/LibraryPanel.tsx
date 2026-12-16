@@ -1,7 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CloseIcon, CloudUploadIcon, LibraryIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "./Icons";
+import {
+  CloseIcon,
+  CloudUploadIcon,
+  GoogleDriveLogoIcon,
+  HardDriveIcon,
+  LibraryIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  TrashIcon,
+} from "./Icons";
 import { formatRelativeTime } from "./lib/relativeTime";
 import { sortByUpdatedAtDesc } from "./lib/storage";
 import type { SavedBoard } from "./lib/storage";
@@ -125,17 +135,19 @@ function BoardCard({
           )}
           {isLinkedToDrive ? (
             <span
-              title="Guardada en tu Google Drive; se sincroniza sola"
-              className="absolute bottom-1.5 left-1.5 rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+              title="En Google Drive; se sincroniza sola"
+              aria-label="En Google Drive"
+              className="absolute bottom-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-md bg-white shadow-sm ring-1 ring-black/[.08]"
             >
-              Drive
+              <GoogleDriveLogoIcon />
             </span>
           ) : (
             <span
-              title="Guardada solo en este navegador"
-              className="absolute bottom-1.5 left-1.5 rounded-md bg-zinc-700/80 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+              title="Local: guardada solo en este navegador"
+              aria-label="Local"
+              className="absolute bottom-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-md bg-white text-zinc-600 shadow-sm ring-1 ring-black/[.08] dark:bg-zinc-800 dark:text-zinc-300 dark:ring-white/[.12]"
             >
-              Local
+              <HardDriveIcon />
             </span>
           )}
         </span>
@@ -327,7 +339,7 @@ export function LibraryPanel({
             Drive: <span className="font-medium text-zinc-700 dark:text-zinc-200">{driveAccountEmail}</span>.{" "}
           </>
         ) : null}
-        Las pizarras <strong className="font-medium">Local</strong> se mantienen aunque cambies de cuenta de Drive.
+        Las pizarras locales <span className="inline-flex translate-y-0.5"><HardDriveIcon /></span> se mantienen aunque cambies de cuenta de Drive.
       </p>
     </div>
   );
