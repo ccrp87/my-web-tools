@@ -147,7 +147,21 @@ async function downloadZip(url) {
 
 const usedFileNames = new Set();
 
+/**
+ * Contenido activo que un SVG servido desde nuestro dominio podría ejecutar si
+ * se abre directamente. Los paquetes vienen de terceros: si alguno lo trae, se
+ * aborta la generación en lugar de publicarlo.
+ */
+const ACTIVE_SVG_CONTENT = /<script|<foreignObject|javascript:|\son[a-z]+\s*=|<iframe|<embed|<object/i;
+
+function assertSafeSvg(provider, name, svg) {
+  if (ACTIVE_SVG_CONTENT.test(svg)) {
+    throw new Error(`SVG con contenido activo rechazado: ${provider} / ${name}`);
+  }
+}
+
 function writeIcon(provider, category, name, svg, keywords = []) {
+  assertSafeSvg(provider, name, svg);
   const baseName = `${slugify(category)}--${slugify(name)}`;
   let fileName = `${baseName}.svg`;
   for (let suffix = 2; usedFileNames.has(`${provider}/${fileName}`); suffix += 1) {

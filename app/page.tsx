@@ -1,4 +1,6 @@
+import { headers } from "next/headers";
 import Link from "next/link";
+import { construirEnlaceApp, leerDominiosBase } from "./lib/subdominios";
 
 interface Tool {
   href: string;
@@ -8,19 +10,19 @@ interface Tool {
 
 const TOOLS: readonly Tool[] = [
   {
-    href: "/quitar-fondo-imagen",
+    href: "/imagen",
     name: "Quitar fondo a imagen",
     description:
       "Sube una imagen y descárgala con el fondo eliminado en PNG transparente.",
   },
   {
-    href: "/transcribir-audio",
+    href: "/transcribir",
     name: "Transcribir audio a texto",
     description:
       "Sube un audio o grábalo con tu micrófono y obtén su transcripción en texto editable.",
   },
   {
-    href: "/procesar-video",
+    href: "/video",
     name: "Procesar video",
     description:
       "Sube un video y extrae su audio en el formato y calidad que elijas.",
@@ -32,7 +34,7 @@ const TOOLS: readonly Tool[] = [
       "Calcula tu fecha de reintegro, aprovecha los festivos de Colombia y genera el texto para tu solicitud.",
   },
   {
-    href: "/diagramas-mermaid",
+    href: "/mermaid",
     name: "Editor de diagramas Mermaid",
     description:
       "Escribe código Mermaid y visualiza el diagrama en tiempo real, con ejemplos y exportación a SVG o PNG.",
@@ -51,7 +53,17 @@ const TOOLS: readonly Tool[] = [
   },
 ];
 
-export default function Home() {
+/** En `apps.<dominio>` los enlaces van al subdominio de cada herramienta. */
+async function crearResolverEnlaces(): Promise<(ruta: string) => string> {
+  const cabeceras: Headers = await headers();
+  const host: string = cabeceras.get("host") ?? "";
+  const protocolo: string = `${cabeceras.get("x-forwarded-proto") ?? "http"}:`;
+  const dominiosBase: string[] = leerDominiosBase(process.env.DOMINIOS_BASE);
+  return (ruta: string): string => construirEnlaceApp(host, ruta, dominiosBase, protocolo);
+}
+
+export default async function Home(): Promise<React.JSX.Element> {
+  const enlaceApp: (ruta: string) => string = await crearResolverEnlaces();
   return (
     <div className="flex flex-col flex-1 items-center bg-zinc-50 font-sans dark:bg-black">
       <main className="flex flex-1 w-full max-w-3xl flex-col items-center gap-8 py-16 px-6 sm:px-16">
@@ -69,7 +81,7 @@ export default function Home() {
           {TOOLS.map((tool) => (
             <Link
               key={tool.href}
-              href={tool.href}
+              href={enlaceApp(tool.href)}
               className="flex flex-col gap-1 rounded-2xl border border-black/[.08] px-6 py-5 transition-colors hover:bg-black/[.02] dark:border-white/[.145] dark:hover:bg-white/[.04]"
             >
               <span className="text-lg font-medium text-black dark:text-zinc-50">
@@ -83,10 +95,10 @@ export default function Home() {
         </div>
 
         <footer className="flex gap-4 text-sm text-zinc-500 dark:text-zinc-400">
-          <Link href="/politica" className="underline hover:no-underline">
+          <Link href="/privacidad" className="underline hover:no-underline">
             Política de privacidad
           </Link>
-          <Link href="/servicios" className="underline hover:no-underline">
+          <Link href="/terminos" className="underline hover:no-underline">
             Condiciones del servicio
           </Link>
         </footer>

@@ -150,7 +150,7 @@ export function BackgroundRemover(): React.JSX.Element {
       setResultUrl(URL.createObjectURL(blob));
       setStatus("done");
     } catch (error) {
-      console.error("[quitar-fondo-imagen] removeBackground failed", error);
+      console.error("[imagen] removeBackground failed", error);
       setErrorMessage(
         "No se pudo quitar el fondo de la imagen. Intenta con otra imagen.",
       );

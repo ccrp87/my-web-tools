@@ -12,7 +12,7 @@ import {
   PanelIcon,
   UploadIcon,
 } from "./Icons";
-import type { DrivePickedFile } from "./lib/googleDrive";
+import type { DrivePickedFile } from "@/app/lib/googleDrive";
 import type { SqlDialect } from "./lib/sql/generateSql";
 
 export type CopyState = "idle" | "copied" | "error";

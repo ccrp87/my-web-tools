@@ -25,8 +25,8 @@ import {
   getGoogleDriveAccessToken,
   openGoogleDrivePicker,
   updateDbmlFileInDrive,
-} from "./lib/googleDrive";
-import type { DrivePickedFile } from "./lib/googleDrive";
+} from "@/app/lib/googleDrive";
+import type { DrivePickedFile } from "@/app/lib/googleDrive";
 import type { SavedDiagram } from "./lib/library";
 import { parseDbml } from "./lib/parser/parseDbml";
 import type { DbmlColumn, DbmlRef, DbmlSchema } from "./lib/parser/types";

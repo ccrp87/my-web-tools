@@ -11,8 +11,8 @@ import type { SavedBoard } from "./lib/storage";
 interface TopMenuProps {
   boards: readonly SavedBoard[];
   boardUploadStates: Readonly<Record<string, CloudUploadState>>;
-  onUploadBoardToOneDrive: (id: string) => void;
-  onUploadCurrentToOneDrive: () => void;
+  onUploadBoardToGoogleDrive: (id: string) => void;
+  onUploadCurrentToGoogleDrive: () => void;
   onSaveCurrentAsNew: () => void;
   onOpenBoard: (id: string) => void;
   onDeleteBoard: (id: string) => void;
@@ -33,8 +33,8 @@ interface TopMenuProps {
 export function TopMenu({
   boards,
   boardUploadStates,
-  onUploadBoardToOneDrive,
-  onUploadCurrentToOneDrive,
+  onUploadBoardToGoogleDrive,
+  onUploadCurrentToGoogleDrive,
   onSaveCurrentAsNew,
   onOpenBoard,
   onDeleteBoard,
@@ -79,7 +79,7 @@ export function TopMenu({
             <LibraryPanel
               boards={boards}
               uploadStates={boardUploadStates}
-              onUploadToOneDrive={onUploadBoardToOneDrive}
+              onUploadToGoogleDrive={onUploadBoardToGoogleDrive}
               onSaveCurrentAsNew={onSaveCurrentAsNew}
               onOpen={(id) => {
                 onOpenBoard(id);
@@ -139,12 +139,12 @@ export function TopMenu({
             <button
               type="button"
               onClick={() => {
-                onUploadCurrentToOneDrive();
+                onUploadCurrentToGoogleDrive();
                 setIsExportOpen(false);
               }}
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-zinc-700 hover:bg-black/[.04] dark:text-zinc-200 dark:hover:bg-white/[.08]"
             >
-              <CloudUploadIcon /> Subir a OneDrive
+              <CloudUploadIcon /> Subir a Google Drive
             </button>
             <div className="my-1 h-px bg-black/[.08] dark:bg-white/[.145]" />
             <button

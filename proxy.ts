@@ -4,7 +4,11 @@ import {
   NOMBRE_COOKIE_SESION,
   verificarTokenSesion,
 } from "./app/masbarato/lib/autenticacion";
-import { leerDominiosBase, resolverRutaPorSubdominio } from "./app/lib/subdominios";
+import {
+  leerDominiosBase,
+  resolverRedireccionDesdePortada,
+  resolverRutaPorSubdominio,
+} from "./app/lib/subdominios";
 
 /** Rutas de MásBarato que exigen sesión (equivale al antiguo matcher). */
 function requiereSesionMasBarato(pathname: string): boolean {
@@ -28,11 +32,21 @@ function tieneSesionMasBarato(request: NextRequest): boolean {
 
 export function proxy(request: NextRequest): NextResponse {
   const host: string = request.headers.get("host") ?? request.nextUrl.host;
-  const rutaReescrita: string | null = resolverRutaPorSubdominio(
+  const dominiosBase: string[] = leerDominiosBase(process.env.DOMINIOS_BASE);
+
+  // apps.<dominio>/<app>/... lleva al subdominio propio de la herramienta.
+  const redireccion: { host: string; pathname: string } | null = resolverRedireccionDesdePortada(
     host,
     request.nextUrl.pathname,
-    leerDominiosBase(process.env.DOMINIOS_BASE),
+    dominiosBase,
   );
+  if (redireccion) {
+    const destino: URL = new URL(`${request.nextUrl.protocol}//${redireccion.host}${redireccion.pathname}`);
+    destino.search = request.nextUrl.search;
+    return NextResponse.redirect(destino);
+  }
+
+  const rutaReescrita: string | null = resolverRutaPorSubdominio(host, request.nextUrl.pathname, dominiosBase);
   const rutaEfectiva: string = rutaReescrita ?? request.nextUrl.pathname;
 
   if (requiereSesionMasBarato(rutaEfectiva) && !tieneSesionMasBarato(request)) {

@@ -6,7 +6,7 @@ archivos de video localmente: extraer audio, convertir formato y
 recortar. Todo en el navegador, sin subir el archivo a ningún servidor.
 
 ## Ruta
-/procesar-video
+/video
 
 ## Base común (todas las operaciones)
 - El usuario sube un archivo de video que ya posee.

@@ -7,8 +7,11 @@
 /** Dominio que siempre se acepta para probar en local: `pizarra.localhost:3000`. */
 const DOMINIO_LOCAL: string = "localhost";
 
+/** Subdominio de la portada: lista las herramientas y enlaza a sus subdominios. */
+export const SUBDOMINIO_PORTADA: string = "apps";
+
 /** Subdominios que sirven la portada en lugar de una herramienta. */
-const SUBDOMINIOS_RESERVADOS: ReadonlySet<string> = new Set<string>(["www"]);
+const SUBDOMINIOS_RESERVADOS: ReadonlySet<string> = new Set<string>(["www", SUBDOMINIO_PORTADA]);
 
 /** Prefijos que se sirven igual en cualquier subdominio (recursos compartidos). */
 const PREFIJOS_COMPARTIDOS: readonly string[] = ["/_next", "/api", "/iconos-nube"];
@@ -16,8 +19,29 @@ const PREFIJOS_COMPARTIDOS: readonly string[] = ["/_next", "/api", "/iconos-nube
 /** Un segmento de ruta válido como nombre de carpeta de herramienta. */
 const PATRON_SUBDOMINIO: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function quitarPuerto(host: string): string {
-  return host.replace(/:\d+$/, "").toLowerCase();
+interface HostAnalizado {
+  subdominio: string;
+  dominio: string;
+  /** Incluye los dos puntos (":3000") o queda vacío. */
+  puerto: string;
+}
+
+/** Separa `<subdominio>.<dominio base>[:puerto]`, o `null` si el host no es de un dominio base. */
+function analizarHost(host: string, dominiosBase: readonly string[]): HostAnalizado | null {
+  const coincidenciaPuerto: RegExpMatchArray | null = host.match(/:\d+$/);
+  const puerto: string = coincidenciaPuerto ? coincidenciaPuerto[0] : "";
+  const hostname: string = host.slice(0, host.length - puerto.length).toLowerCase();
+  for (const dominio of [...dominiosBase, DOMINIO_LOCAL]) {
+    const sufijo: string = `.${dominio.toLowerCase()}`;
+    if (hostname.endsWith(sufijo)) {
+      return { subdominio: hostname.slice(0, -sufijo.length), dominio: dominio.toLowerCase(), puerto };
+    }
+  }
+  return null;
+}
+
+function esPortada(analizado: HostAnalizado | null): analizado is HostAnalizado {
+  return analizado !== null && analizado.subdominio === SUBDOMINIO_PORTADA;
 }
 
 function esPrefijoDeRuta(pathname: string, prefijo: string): boolean {
@@ -29,19 +53,54 @@ function esPrefijoDeRuta(pathname: string, prefijo: string): boolean {
  * dominio raíz, un subdominio reservado o un dominio ajeno (p. ej. *.vercel.app).
  */
 export function obtenerSubdominio(host: string, dominiosBase: readonly string[]): string | null {
-  const hostname: string = quitarPuerto(host);
-  for (const dominio of [...dominiosBase, DOMINIO_LOCAL]) {
-    const sufijo: string = `.${dominio.toLowerCase()}`;
-    if (!hostname.endsWith(sufijo)) {
-      continue;
-    }
-    const subdominio: string = hostname.slice(0, -sufijo.length);
-    if (!PATRON_SUBDOMINIO.test(subdominio) || SUBDOMINIOS_RESERVADOS.has(subdominio)) {
-      return null;
-    }
-    return subdominio;
+  const analizado: HostAnalizado | null = analizarHost(host, dominiosBase);
+  if (!analizado || !PATRON_SUBDOMINIO.test(analizado.subdominio) || SUBDOMINIOS_RESERVADOS.has(analizado.subdominio)) {
+    return null;
   }
-  return null;
+  return analizado.subdominio;
+}
+
+function primerSegmento(pathname: string): string {
+  return pathname.split("/")[1] ?? "";
+}
+
+/**
+ * En la portada, `/<app>/resto` se redirige a `<app>.<dominio>/resto`.
+ * Devuelve el host y la ruta de destino, o `null` si no aplica.
+ */
+export function resolverRedireccionDesdePortada(
+  host: string,
+  pathname: string,
+  dominiosBase: readonly string[],
+): { host: string; pathname: string } | null {
+  const analizado: HostAnalizado | null = analizarHost(host, dominiosBase);
+  if (!esPortada(analizado) || PREFIJOS_COMPARTIDOS.some((compartido) => esPrefijoDeRuta(pathname, compartido))) {
+    return null;
+  }
+  const app: string = primerSegmento(pathname);
+  if (!PATRON_SUBDOMINIO.test(app) || SUBDOMINIOS_RESERVADOS.has(app)) {
+    return null;
+  }
+  const resto: string = pathname.slice(app.length + 1);
+  return { host: `${app}.${analizado.dominio}${analizado.puerto}`, pathname: resto || "/" };
+}
+
+/**
+ * Enlace a una herramienta desde la portada: en `apps.<dominio>` apunta a su
+ * subdominio; en cualquier otro host, a la ruta normal (`/pizarra`).
+ */
+export function construirEnlaceApp(
+  host: string,
+  rutaApp: string,
+  dominiosBase: readonly string[],
+  protocolo: string,
+): string {
+  const analizado: HostAnalizado | null = analizarHost(host, dominiosBase);
+  const app: string = primerSegmento(rutaApp);
+  if (!esPortada(analizado) || !PATRON_SUBDOMINIO.test(app)) {
+    return rutaApp;
+  }
+  return `${protocolo}//${app}.${analizado.dominio}${analizado.puerto}/`;
 }
 
 /**

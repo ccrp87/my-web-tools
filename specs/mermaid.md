@@ -6,7 +6,7 @@ renderizado en tiempo real, con ejemplos de partida y exportación del
 resultado.
 
 ## Ruta
-/diagramas-mermaid
+/mermaid
 
 ## Comportamiento
 1. El usuario ve un editor de código (izquierda) y una vista previa del
@@ -49,7 +49,7 @@ resultado.
   navegador (import dinámico), nunca en el render de servidor.
 - Funciones puras y testeables (nombre de archivo de descarga, lectura
   de dimensiones de un SVG, conversión de color, edición de nodos de un
-  flowchart en el código fuente) viven en `app/diagramas-mermaid/lib/`,
+  flowchart en el código fuente) viven en `app/mermaid/lib/`,
   separadas de los componentes de UI.
 - El PNG se genera dibujando el SVG resultante sobre un `<canvas>` y
   exportando con fondo blanco u oscuro acorde al tema activo, ya que un

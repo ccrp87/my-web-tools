@@ -9,7 +9,7 @@ export type CloudUploadState = "idle" | "working" | "done" | "error";
 interface LibraryPanelProps {
   boards: readonly SavedBoard[];
   uploadStates: Readonly<Record<string, CloudUploadState>>;
-  onUploadToOneDrive: (id: string) => void;
+  onUploadToGoogleDrive: (id: string) => void;
   onSaveCurrentAsNew: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
@@ -27,9 +27,9 @@ function formatUpdatedAt(timestampMs: number): string {
 }
 
 const UPLOAD_TITLES: Record<CloudUploadState, string> = {
-  idle: "Subir a OneDrive",
-  working: "Subiendo a OneDrive...",
-  done: "Subida a OneDrive",
+  idle: "Subir a Google Drive",
+  working: "Subiendo a Google Drive...",
+  done: "Subida a Google Drive",
   error: "Error al subir; reintentar",
 };
 
@@ -43,7 +43,7 @@ const UPLOAD_COLORS: Record<CloudUploadState, string> = {
 export function LibraryPanel({
   boards,
   uploadStates,
-  onUploadToOneDrive,
+  onUploadToGoogleDrive,
   onSaveCurrentAsNew,
   onOpen,
   onDelete,
@@ -98,7 +98,7 @@ export function LibraryPanel({
             </button>
             <button
               type="button"
-              onClick={() => onUploadToOneDrive(board.id)}
+              onClick={() => onUploadToGoogleDrive(board.id)}
               disabled={(uploadStates[board.id] ?? "idle") === "working"}
               title={UPLOAD_TITLES[uploadStates[board.id] ?? "idle"]}
               aria-label={`${UPLOAD_TITLES[uploadStates[board.id] ?? "idle"]}: ${board.name}`}

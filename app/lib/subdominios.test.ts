@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { leerDominiosBase, obtenerSubdominio, resolverRutaPorSubdominio } from "./subdominios";
+import {
+  construirEnlaceApp,
+  leerDominiosBase,
+  obtenerSubdominio,
+  resolverRedireccionDesdePortada,
+  resolverRutaPorSubdominio,
+} from "./subdominios";
 
 const DOMINIOS: string[] = ["ccrp87.dev"];
 
@@ -15,6 +21,7 @@ describe("obtenerSubdominio", () => {
   it("ignora el dominio raíz, www, dominios ajenos y subdominios anidados", () => {
     expect(obtenerSubdominio("ccrp87.dev", DOMINIOS)).toBeNull();
     expect(obtenerSubdominio("www.ccrp87.dev", DOMINIOS)).toBeNull();
+    expect(obtenerSubdominio("apps.ccrp87.dev", DOMINIOS)).toBeNull();
     expect(obtenerSubdominio("my-web-tools-git-x.vercel.app", DOMINIOS)).toBeNull();
     expect(obtenerSubdominio("a.b.ccrp87.dev", DOMINIOS)).toBeNull();
   });
@@ -38,6 +45,37 @@ describe("resolverRutaPorSubdominio", () => {
 
   it("no reescribe sin subdominio", () => {
     expect(resolverRutaPorSubdominio("ccrp87.dev", "/pizarra", DOMINIOS)).toBeNull();
+  });
+});
+
+describe("resolverRedireccionDesdePortada", () => {
+  it("redirige /<app>/resto de la portada al subdominio de la app", () => {
+    expect(resolverRedireccionDesdePortada("apps.ccrp87.dev", "/pizarra/x", DOMINIOS)).toEqual({
+      host: "pizarra.ccrp87.dev",
+      pathname: "/x",
+    });
+    expect(resolverRedireccionDesdePortada("apps.localhost:3000", "/dbml", [])).toEqual({
+      host: "dbml.localhost:3000",
+      pathname: "/",
+    });
+  });
+
+  it("no redirige la raíz, recursos compartidos ni otros hosts", () => {
+    expect(resolverRedireccionDesdePortada("apps.ccrp87.dev", "/", DOMINIOS)).toBeNull();
+    expect(resolverRedireccionDesdePortada("apps.ccrp87.dev", "/api/masbarato/x", DOMINIOS)).toBeNull();
+    expect(resolverRedireccionDesdePortada("apps.ccrp87.dev", "/_next/static/a.js", DOMINIOS)).toBeNull();
+    expect(resolverRedireccionDesdePortada("ccrp87.dev", "/pizarra", DOMINIOS)).toBeNull();
+  });
+});
+
+describe("construirEnlaceApp", () => {
+  it("en la portada enlaza al subdominio, conservando el puerto", () => {
+    expect(construirEnlaceApp("apps.ccrp87.dev", "/pizarra", DOMINIOS, "https:")).toBe("https://pizarra.ccrp87.dev/");
+    expect(construirEnlaceApp("apps.localhost:3000", "/dbml", [], "http:")).toBe("http://dbml.localhost:3000/");
+  });
+
+  it("fuera de la portada deja la ruta relativa", () => {
+    expect(construirEnlaceApp("localhost:3000", "/pizarra", [], "http:")).toBe("/pizarra");
   });
 });
 

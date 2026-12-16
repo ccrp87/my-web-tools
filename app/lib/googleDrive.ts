@@ -3,6 +3,7 @@
  * Google Identity Services (token client) y selección de archivos vía Google
  * Picker. El scope `drive.file` limita el acceso a los archivos que esta app
  * crea o a los que el usuario elige explícitamente en el Picker.
+ * Compartido por las herramientas que guardan en Drive (DBML, Pizarra).
  */
 
 const DRIVE_FILE_SCOPE: string = "https://www.googleapis.com/auth/drive.file";
@@ -150,20 +151,29 @@ export function clearGoogleDriveAccessToken(): void {
   cachedAccessToken = null;
 }
 
+/** Error de la API de Drive con su código HTTP (401 = token caducado). */
+export class GoogleDriveHttpError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "GoogleDriveHttpError";
+  }
+}
+
 /** Crea un archivo nuevo en Drive y devuelve su id/nombre para poder actualizarlo después. */
-export async function createDbmlFileInDrive(
+export async function createDriveFile(
   accessToken: string,
   fileName: string,
   content: string,
+  mimeType: string,
 ): Promise<DrivePickedFile> {
-  const boundary: string = "-------dbml-drive-upload-boundary";
-  const metadata = { name: fileName, mimeType: DBML_MIME_TYPE };
+  const boundary: string = "-------drive-upload-boundary";
+  const metadata = { name: fileName, mimeType };
   const body: string =
     `--${boundary}\r\n` +
     "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
     `${JSON.stringify(metadata)}\r\n` +
     `--${boundary}\r\n` +
-    `Content-Type: ${DBML_MIME_TYPE}\r\n\r\n` +
+    `Content-Type: ${mimeType}\r\n\r\n` +
     `${content}\r\n` +
     `--${boundary}--`;
 
@@ -180,32 +190,45 @@ export async function createDbmlFileInDrive(
   );
 
   if (!response.ok) {
-    throw new Error("No se pudo guardar el diagrama en Google Drive.");
+    throw new GoogleDriveHttpError("No se pudo guardar el archivo en Google Drive.", response.status);
   }
   return (await response.json()) as DrivePickedFile;
 }
 
 /** Sobrescribe el contenido de un archivo de Drive ya existente (mismo id, sin crear uno nuevo). */
-export async function updateDbmlFileInDrive(
+export async function updateDriveFile(
   accessToken: string,
   fileId: string,
   content: string,
+  mimeType: string,
 ): Promise<void> {
   const response = await fetch(
-    `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`,
+    `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`,
     {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        "Content-Type": DBML_MIME_TYPE,
+        "Content-Type": mimeType,
       },
       body: content,
     },
   );
 
   if (!response.ok) {
-    throw new Error("No se pudo actualizar el diagrama en Google Drive.");
+    throw new GoogleDriveHttpError("No se pudo actualizar el archivo en Google Drive.", response.status);
   }
+}
+
+export function createDbmlFileInDrive(
+  accessToken: string,
+  fileName: string,
+  content: string,
+): Promise<DrivePickedFile> {
+  return createDriveFile(accessToken, fileName, content, DBML_MIME_TYPE);
+}
+
+export function updateDbmlFileInDrive(accessToken: string, fileId: string, content: string): Promise<void> {
+  return updateDriveFile(accessToken, fileId, content, DBML_MIME_TYPE);
 }
 
 /** Abre el selector de archivos de Google; resuelve `null` si el usuario cancela. */

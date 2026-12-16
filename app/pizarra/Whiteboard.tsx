@@ -28,7 +28,7 @@ import {
 } from "./lib/exportBoard";
 import { isColorDark } from "./lib/color";
 import { generateId } from "./lib/id";
-import { buildBoardFileName, uploadBoardToOneDrive } from "./lib/oneDrive";
+import { buildBoardFileName, uploadBoardToGoogleDrive } from "./lib/googleDriveBoards";
 import type { CloudUploadState } from "./LibraryPanel";
 import { createInitialSceneState, sceneReducer } from "./lib/sceneReducer";
 import {
@@ -442,7 +442,7 @@ export function Whiteboard(): React.JSX.Element {
     });
   }, []);
 
-  const handleUploadBoardToOneDrive = useCallback(
+  const handleUploadBoardToGoogleDrive = useCallback(
     async (id: string): Promise<void> => {
       const board: SavedBoard | undefined = boards.find((candidate) => candidate.id === id);
       if (!board) {
@@ -450,30 +450,30 @@ export function Whiteboard(): React.JSX.Element {
       }
       setBoardUploadStates((current) => ({ ...current, [id]: "working" }));
       try {
-        await uploadBoardToOneDrive(board.name, board.elements);
+        await uploadBoardToGoogleDrive(board.name, board.elements, board.id);
         setBoardUploadStates((current) => ({ ...current, [id]: "done" }));
       } catch (error: unknown) {
         setBoardUploadStates((current) => ({ ...current, [id]: "error" }));
-        window.alert(error instanceof Error ? error.message : "No se pudo subir la pizarra a OneDrive.");
+        window.alert(error instanceof Error ? error.message : "No se pudo subir la pizarra a Google Drive.");
       }
     },
     [boards],
   );
 
-  const handleUploadCurrentToOneDrive = useCallback(async (): Promise<void> => {
+  const handleUploadCurrentToGoogleDrive = useCallback(async (): Promise<void> => {
     if (scene.elements.length === 0) {
       window.alert("La pizarra está vacía; no hay nada que subir.");
       return;
     }
-    const name: string | null = window.prompt("Nombre del archivo en OneDrive:", "pizarra");
+    const name: string | null = window.prompt("Nombre del archivo en Google Drive:", "pizarra");
     if (!name) {
       return;
     }
     try {
-      await uploadBoardToOneDrive(name, scene.elements);
-      window.alert(`Pizarra subida a OneDrive: Pizarras/${buildBoardFileName(name)}`);
+      await uploadBoardToGoogleDrive(name, scene.elements);
+      window.alert(`Pizarra subida a Google Drive: ${buildBoardFileName(name)}`);
     } catch (error: unknown) {
-      window.alert(error instanceof Error ? error.message : "No se pudo subir la pizarra a OneDrive.");
+      window.alert(error instanceof Error ? error.message : "No se pudo subir la pizarra a Google Drive.");
     }
   }, [scene.elements]);
 
@@ -699,8 +699,8 @@ export function Whiteboard(): React.JSX.Element {
         <TopMenu
           boards={boards}
           boardUploadStates={boardUploadStates}
-          onUploadBoardToOneDrive={handleUploadBoardToOneDrive}
-          onUploadCurrentToOneDrive={handleUploadCurrentToOneDrive}
+          onUploadBoardToGoogleDrive={handleUploadBoardToGoogleDrive}
+          onUploadCurrentToGoogleDrive={handleUploadCurrentToGoogleDrive}
           onSaveCurrentAsNew={handleSaveCurrentAsNew}
           onOpenBoard={handleOpenBoard}
           onDeleteBoard={handleDeleteBoard}

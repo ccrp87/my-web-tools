@@ -5,7 +5,7 @@ Permitir al usuario obtener la transcripción en texto de un audio,
 ya sea subiendo un archivo o grabando su voz en vivo desde el micrófono.
 
 ## Ruta
-/transcribir-audio
+/transcribir
 
 ## Comportamiento
 1. El usuario puede elegir entre dos modos:

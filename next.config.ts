@@ -2,6 +2,17 @@ import type { NextConfig } from "next";
 
 const browserNodeStub: string = "./browser-node-stub.js";
 
+/** Rutas antiguas → rutas cortas actuales (se conservan los enlaces ya compartidos). */
+const RUTAS_RENOMBRADAS: ReadonlyArray<readonly [string, string]> = [
+  ["/farmacia", "/masbarato"],
+  ["/quitar-fondo-imagen", "/imagen"],
+  ["/procesar-video", "/video"],
+  ["/transcribir-audio", "/transcribir"],
+  ["/diagramas-mermaid", "/mermaid"],
+  ["/politica", "/privacidad"],
+  ["/servicios", "/terminos"],
+];
+
 const nextConfig: NextConfig = {
   turbopack: {
     resolveAlias: {
@@ -10,18 +21,10 @@ const nextConfig: NextConfig = {
     },
   },
   async redirects() {
-    return [
-      {
-        source: "/farmacia",
-        destination: "/masbarato",
-        permanent: true,
-      },
-      {
-        source: "/farmacia/:path*",
-        destination: "/masbarato/:path*",
-        permanent: true,
-      },
-    ];
+    return RUTAS_RENOMBRADAS.flatMap(([antigua, nueva]) => [
+      { source: antigua, destination: nueva, permanent: true },
+      { source: `${antigua}/:path*`, destination: `${nueva}/:path*`, permanent: true },
+    ]);
   },
 };
 

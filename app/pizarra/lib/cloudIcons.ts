@@ -82,7 +82,7 @@ export function applySvgColor(svg: string, color: string): string {
 
 /**
  * Descarga el SVG y lo devuelve como data URL, para que la pizarra quede
- * autocontenida (exportación SVG/JSON y subida a OneDrive incluidas).
+ * autocontenida (exportación SVG/JSON y subida a Google Drive incluidas).
  * Si se indica `color`, se aplica a los iconos que usan `currentColor`.
  */
 export async function fetchCloudIconAsDataUrl(icon: CloudIcon, color?: string): Promise<string> {

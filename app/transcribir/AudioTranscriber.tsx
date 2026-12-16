@@ -284,7 +284,7 @@ export function AudioTranscriber(): React.JSX.Element {
         );
       }
     } catch (error) {
-      console.error("[transcribir-audio] transcribeAudio failed", error);
+      console.error("[transcribir] transcribeAudio failed", error);
       const errorText: string =
         error instanceof Error ? error.message : String(error);
       setErrorMessage(

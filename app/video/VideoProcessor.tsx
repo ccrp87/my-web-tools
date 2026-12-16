@@ -102,7 +102,7 @@ export function VideoProcessor(): React.JSX.Element {
         setFFmpegLoadProgress(null);
       })
       .catch((error) => {
-        console.error("[procesar-video] FFmpeg load failed", error);
+        console.error("[video] FFmpeg load failed", error);
         setErrorMessage(
           "No se pudo cargar FFmpeg. Recarga la página e inténtalo de nuevo.",
         );
@@ -323,7 +323,7 @@ export function VideoProcessor(): React.JSX.Element {
         ffmpeg.off("progress", onProgress);
       }
     } catch (error) {
-      console.error("[procesar-video] processing failed", error);
+      console.error("[video] processing failed", error);
       setErrorMessage(
         selectedOperation === "extract-audio"
           ? "No se pudo extraer el audio. Prueba con otro archivo."
