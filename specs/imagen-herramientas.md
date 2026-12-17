@@ -9,14 +9,18 @@ navegador (las imágenes no se suben a ningún servidor).
 - /imagen/comprimir → comprimir imágenes en lote.
 - /imagen/recortar → recortar, girar y voltear.
 - /imagen/quitar-fondo → quitar fondo (ver specs/imagen.md).
+- /imagen/redimensionar, /imagen/convertir, /imagen/marca-agua → lote.
+- /imagen/meme, /imagen/pixelar, /imagen/ampliar → una imagen a la vez.
 - Con subdominio: imagen.<dominio>/<herramienta> se reescribe a /imagen/<herramienta>.
 
 ## Portal (/imagen)
 1. Pestañas de categoría (Todas, Optimizar, Editar, Convertir, Crear, Seguridad) filtran el catálogo.
-2. Cada herramienta es una tarjeta. Las disponibles enlazan a su ruta; las
-   demás se muestran como "Próximamente" y no son clicables.
-3. El catálogo se define en `app/imagen/herramientas.ts` (ruta `null` = no disponible).
-4. Sección "Cómo funciona" en 3 pasos.
+2. Cada herramienta es una tarjeta que enlaza a su ruta. Una herramienta con
+   ruta `null` se muestra como "Próximamente" y no es clicable.
+3. En el subdominio `imagen.<dominio>` los enlaces van sin el prefijo
+   (`/comprimir`); en el dominio raíz, con él (`/imagen/comprimir`).
+4. El catálogo se define en `app/imagen/herramientas.ts` (ruta `null` = no disponible).
+5. Sección "Cómo funciona" en 3 pasos.
 
 ## Comprimir (/imagen/comprimir)
 1. Zona de subida con arrastrar, clic o pegar (Ctrl+V); admite varias imágenes JPG, PNG y WEBP.
@@ -44,6 +48,65 @@ navegador (las imágenes no se suben a ningún servidor).
    original (calidad 0.92) con sufijo "_recortada".
 7. Las coordenadas del recorte son píxeles de la imagen ya orientada (EXIF incluido).
 
+## Herramientas en lote (comunes)
+Redimensionar, Convertir y Marca de agua usan la plantilla
+`components/lote/HerramientaLote.tsx`: subida múltiple, lista con estado por
+imagen, panel de ajustes, botón "<Acción> N imágenes" y descarga individual o
+en ZIP. Cambiar un ajuste descarta los resultados anteriores.
+
+## Redimensionar (/imagen/redimensionar)
+1. Modo Porcentaje (1–400 %, por defecto 50) o Píxeles (ancho y/o alto).
+2. Con un solo lado, el otro sale por proporción. Con ambos y "Mantener
+   proporción", la imagen cabe dentro de la caja; sin ella, se estira.
+3. "No ampliar imágenes más pequeñas" activo por defecto.
+4. Reducción en pasos de 1/2 con suavizado alto. Salida en el formato
+   original (calidad 0.92), sufijo "_redimensionada".
+
+## Convertir formato (/imagen/convertir)
+1. Entrada: JPG, PNG, WEBP, GIF (primer fotograma), BMP, AVIF y HEIC/HEIF.
+   HEIC se detecta también por extensión y se decodifica con `heic2any`
+   (carga diferida) si el navegador no puede.
+2. Destino JPG, PNG o WEBP; calidad 10–100 solo para JPG y WEBP.
+3. JPG rellena la transparencia de blanco (se avisa).
+4. Solo cambia la extensión del nombre; la insignia indica "PNG → WEBP".
+
+## Marca de agua (/imagen/marca-agua)
+1. Tipo Texto (contenido, color, negrita) o Logo (imagen subida).
+2. Tamaño 5–50 % del ancho, opacidad 10–100 %, rotación ±45°.
+3. Posición en cuadrícula 3×3 o Mosaico (repetida en diagonal).
+4. Vista previa en vivo de la primera imagen del lote.
+5. Sin logo o sin texto, el botón queda bloqueado con el motivo.
+6. Salida en el formato original (calidad 0.92), sufijo "_marca".
+
+## Crear meme (/imagen/meme)
+1. Una imagen; textos superior e inferior en mayúsculas, fuente Impact,
+   relleno blanco y borde negro proporcional.
+2. Ajuste de línea automático; la letra se reduce si no cabe en el 30 %
+   del alto.
+3. Vista previa y descarga usan el mismo dibujo. Descarga JPG 0.92,
+   sufijo "_meme".
+
+## Pixelar caras (/imagen/pixelar)
+1. Una imagen. "Detectar caras" usa MediaPipe FaceDetector
+   (blaze_face_short_range), cargado solo al pulsar; WASM desde jsDelivr y
+   modelo desde storage.googleapis.com. La imagen no se envía a ningún sitio.
+2. Las cajas detectadas se agrandan un 20 %. Una nueva detección sustituye
+   las caras automáticas y conserva las zonas a mano.
+3. Zonas a mano arrastrando; se mueven, se seleccionan y se borran
+   (X o Supr). Flechas para mover (Shift = 10 px).
+4. Efecto Pixelar o Difuminar con intensidad 1–100.
+5. Descarga en el formato original (calidad 0.92), sufijo "_pixelada".
+
+## Ampliar imagen (/imagen/ampliar)
+1. Una imagen; factor ×2 (Xenova/swin2SR-classical-sr-x2-64) o ×4
+   (Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr) con @xenova/transformers
+   en un Web Worker. El modelo (~21 MB) se descarga la primera vez.
+2. Procesa por teselas de 160 px con solape de 12 px y muestra progreso.
+3. Límite: lado mayor 1024 px (×2) o 512 px (×4); si se supera, ofrece
+   "Reducir y ampliar".
+4. Comparación antes/después, botón Cancelar. Descarga PNG con sufijo
+   "_x2"/"_x4". Se pierde la transparencia (el modelo trabaja en RGB).
+
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.
 - Nombres repetidos dentro del ZIP → se renombran "a (2).jpg".
@@ -55,3 +118,9 @@ navegador (las imágenes no se suben a ningún servidor).
 - [ ] Veo el ahorro por imagen y total.
 - [ ] Puedo recortar con proporción fija y aplicar el mismo recorte a varias imágenes.
 - [ ] Girar y voltear se reflejan en la imagen descargada.
+- [ ] Puedo redimensionar por porcentaje o por píxeles un lote.
+- [ ] Puedo convertir un HEIC del iPhone a JPG.
+- [ ] Puedo poner una marca de texto o logo en mosaico a varias imágenes.
+- [ ] Puedo crear un meme y descargarlo.
+- [ ] Puedo detectar y pixelar caras, y añadir zonas a mano.
+- [ ] Puedo ampliar ×2 una imagen y compararla con la original.

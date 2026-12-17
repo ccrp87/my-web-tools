@@ -10,15 +10,34 @@ interface ZonaArchivosProps {
   onArchivos: (aceptados: File[], rechazados: number) => void;
   titulo: string;
   compacta?: boolean;
+  /** Valor del atributo `accept` del selector (por defecto JPG, PNG y WEBP). */
+  accept?: string;
+  /** Decide si un archivo es válido (por defecto JPG, PNG y WEBP). */
+  esAceptado?: (archivo: File) => boolean;
+  /** Texto bajo el título con los formatos admitidos. */
+  descripcionFormatos?: string;
+  /** Permite elegir varias imágenes (por defecto sí). */
+  multiple?: boolean;
 }
 
-function separar(archivos: readonly File[]): { aceptados: File[]; rechazados: number } {
-  const aceptados: File[] = archivos.filter(isAcceptedImageType);
+function separar(
+  archivos: readonly File[],
+  esAceptado: (archivo: File) => boolean,
+): { aceptados: File[]; rechazados: number } {
+  const aceptados: File[] = archivos.filter(esAceptado);
   return { aceptados, rechazados: archivos.length - aceptados.length };
 }
 
 /** Zona para arrastrar, elegir o pegar (Ctrl+V) varias imágenes. */
-export function ZonaArchivos({ onArchivos, titulo, compacta = false }: ZonaArchivosProps): React.JSX.Element {
+export function ZonaArchivos({
+  onArchivos,
+  titulo,
+  compacta = false,
+  accept = ACCEPTED_IMAGE_TYPES.join(","),
+  esAceptado = isAcceptedImageType,
+  descripcionFormatos = "JPG, PNG o WEBP",
+  multiple = true,
+}: ZonaArchivosProps): React.JSX.Element {
   const [arrastrando, setArrastrando] = useState<boolean>(false);
 
   const entregar = useCallback(
@@ -26,10 +45,10 @@ export function ZonaArchivos({ onArchivos, titulo, compacta = false }: ZonaArchi
       if (archivos.length === 0) {
         return;
       }
-      const { aceptados, rechazados } = separar(archivos);
+      const { aceptados, rechazados } = separar(archivos, esAceptado);
       onArchivos(aceptados, rechazados);
     },
-    [onArchivos],
+    [onArchivos, esAceptado],
   );
 
   useEffect(() => {
@@ -75,13 +94,13 @@ export function ZonaArchivos({ onArchivos, titulo, compacta = false }: ZonaArchi
       <span className="flex flex-col gap-1">
         <span className="text-base font-semibold text-indigo-900 dark:text-indigo-100">{titulo}</span>
         <span className="text-[13px] text-indigo-700 dark:text-indigo-300">
-          JPG, PNG o WEBP · también puedes pegar con Ctrl+V
+          {descripcionFormatos} · también puedes pegar con Ctrl+V
         </span>
       </span>
       <input
         type="file"
-        multiple
-        accept={ACCEPTED_IMAGE_TYPES.join(",")}
+        multiple={multiple}
+        accept={accept}
         onChange={alSeleccionar}
         className="sr-only"
       />
