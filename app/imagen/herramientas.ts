@@ -56,7 +56,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     descripcion: "Cambia el tamaño por porcentaje o por píxeles, manteniendo la proporción.",
     icono: "redimensionar",
     categorias: ["optimizar"],
-    ruta: null,
+    ruta: "/imagen/redimensionar",
     usaIa: false,
   },
   {
@@ -65,7 +65,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     descripcion: "Pasa entre JPG, PNG y WEBP, y desde HEIC del iPhone.",
     icono: "convertir",
     categorias: ["convertir"],
-    ruta: null,
+    ruta: "/imagen/convertir",
     usaIa: false,
   },
   {
@@ -74,7 +74,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     descripcion: "Añade texto o tu logo con opacidad, posición y fuente a elegir.",
     icono: "marcaAgua",
     categorias: ["editar"],
-    ruta: null,
+    ruta: "/imagen/marca-agua",
     usaIa: false,
   },
   {
@@ -83,7 +83,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     descripcion: "Texto arriba y abajo con borde clásico sobre tu propia imagen.",
     icono: "meme",
     categorias: ["crear"],
-    ruta: null,
+    ruta: "/imagen/meme",
     usaIa: false,
   },
   {
@@ -92,7 +92,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     descripcion: "Detecta rostros y los pixela o difumina. También zonas a mano, como placas.",
     icono: "pixelar",
     categorias: ["seguridad"],
-    ruta: null,
+    ruta: "/imagen/pixelar",
     usaIa: true,
   },
   {
@@ -101,7 +101,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     descripcion: "Escala ×2 o ×4 con un modelo de super-resolución, sin pixelar.",
     icono: "ampliar",
     categorias: ["optimizar"],
-    ruta: null,
+    ruta: "/imagen/ampliar",
     usaIa: true,
   },
 ];

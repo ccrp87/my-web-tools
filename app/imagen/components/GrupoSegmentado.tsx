@@ -10,11 +10,12 @@ interface GrupoSegmentadoProps<T extends string> {
   opciones: readonly OpcionSegmento<T>[];
   valor: T;
   onCambio: (valor: T) => void;
-  columnas: 3 | 4;
+  columnas: 2 | 3 | 4;
   deshabilitado?: boolean;
 }
 
-const CLASES_COLUMNAS: Readonly<Record<3 | 4, string>> = {
+const CLASES_COLUMNAS: Readonly<Record<2 | 3 | 4, string>> = {
+  2: "grid-cols-2",
   3: "grid-cols-3",
   4: "grid-cols-4",
 };
