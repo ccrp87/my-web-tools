@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   componerRecorteSvg,
   escalarTamano,
+  esImagenOSvg,
   esSvg,
   factorTrabajo,
   leerViewBox,
   longitudEnPixeles,
+  seDeforma,
   tamanoIntrinseco,
   transformacionSvg,
 } from "./svg";
@@ -85,6 +87,24 @@ describe("transformacionSvg", () => {
     expect(transformacionSvg({ ancho: 100, alto: 50 }, { rotacion: 90, voltearH: true, voltearV: false })).toBe(
       "translate(25 50) scale(-1 1) rotate(90) translate(-50 -25)",
     );
+  });
+});
+
+describe("seDeforma", () => {
+  it("ignora el redondeo de un escalado proporcional", () => {
+    expect(seDeforma({ ancho: 333, alto: 100 }, { ancho: 167, alto: 50 })).toBe(false);
+  });
+
+  it("detecta un estirado", () => {
+    expect(seDeforma({ ancho: 100, alto: 100 }, { ancho: 200, alto: 100 })).toBe(true);
+  });
+});
+
+describe("esImagenOSvg", () => {
+  it("acepta JPG, PNG, WEBP y SVG", () => {
+    expect(esImagenOSvg(new File([""], "a.png", { type: "image/png" }))).toBe(true);
+    expect(esImagenOSvg(new File([""], "a.svg", { type: "" }))).toBe(true);
+    expect(esImagenOSvg(new File([""], "a.gif", { type: "image/gif" }))).toBe(false);
   });
 });
 

@@ -66,6 +66,10 @@ en ZIP. Cambiar un ajuste descarta los resultados anteriores.
 3. "No ampliar imágenes más pequeñas" activo por defecto.
 4. Reducción en pasos de 1/2 con suavizado alto. Salida en el formato
    original (calidad 0.92), sufijo "_redimensionada".
+5. También admite SVG, que sigue siendo vectorial: solo cambian `width` y
+   `height` (se añade `viewBox` si faltaba). El tamaño original sale de
+   width/height o del viewBox. Si sin "Mantener proporción" el destino cambia
+   la proporción, se usa `preserveAspectRatio="none"` para estirarlo.
 
 ## Convertir formato (/imagen/convertir)
 1. Entrada: JPG, PNG, WEBP, GIF (primer fotograma), BMP, AVIF y HEIC/HEIF.
