@@ -8,6 +8,7 @@ import {
   leerViewBox,
   longitudEnPixeles,
   seDeforma,
+  tamanoExportacion,
   tamanoIntrinseco,
   transformacionSvg,
 } from "./svg";
@@ -87,6 +88,16 @@ describe("transformacionSvg", () => {
     expect(transformacionSvg({ ancho: 100, alto: 50 }, { rotacion: 90, voltearH: true, voltearV: false })).toBe(
       "translate(25 50) scale(-1 1) rotate(90) translate(-50 -25)",
     );
+  });
+});
+
+describe("tamanoExportacion", () => {
+  it("multiplica por la escala", () => {
+    expect(tamanoExportacion({ ancho: 300, alto: 150 }, 2)).toEqual({ ancho: 600, alto: 300 });
+  });
+
+  it("limita el lado mayor a 8192 px", () => {
+    expect(tamanoExportacion({ ancho: 4000, alto: 1000 }, 4)).toEqual({ ancho: 8192, alto: 2048 });
   });
 });
 

@@ -11,6 +11,7 @@ navegador (las imágenes no se suben a ningún servidor).
 - /imagen/quitar-fondo → quitar fondo (ver specs/imagen.md).
 - /imagen/redimensionar, /imagen/convertir, /imagen/marca-agua → lote.
 - /imagen/meme, /imagen/pixelar, /imagen/ampliar → una imagen a la vez.
+- /imagen/editar-svg → editor de SVG (fase 1).
 - Con subdominio: imagen.<dominio>/<herramienta> se reescribe a /imagen/<herramienta>.
 
 ## Portal (/imagen)
@@ -115,6 +116,32 @@ en ZIP. Cambiar un ajuste descarta los resultados anteriores.
    "Reducir y ampliar".
 4. Comparación antes/después, botón Cancelar. Descarga PNG con sufijo
    "_x2"/"_x4". Se pierde la transparencia (el modelo trabaja en RGB).
+
+## Editar SVG (/imagen/editar-svg)
+Fase 1 de un editor de SVG: operaciones sobre el archivo completo, sin
+seleccionar elementos.
+1. Entrada: un archivo `.svg`, código pegado o un ejemplo.
+2. Vista previa sobre fondo de cuadros mediante `<img>` con URL `data:`, para
+   que nunca se ejecuten scripts del SVG. Si contiene `<script>`, eventos
+   `on*` o enlaces `javascript:`, se avisa.
+3. Panel de código sincronizado: lo que se escribe se ve al momento; si el
+   XML no es válido se muestra el error y se bloquean las demás acciones.
+4. Colores: lista de colores de `fill`, `stroke`, `stop-color`, `flood-color`,
+   `lighting-color` y `color` (atributos, `style` y `<style>`), agrupados
+   (`#f00` = `rgb(255,0,0)`) y ordenados por usos. Elegir otro color lo cambia
+   en todo el archivo y conserva la transparencia. Las referencias `url(#id)`
+   y `href="#id"` no se tocan.
+5. Tamaño: ancho y alto del SVG con proporción bloqueada por defecto; se
+   añade `viewBox` si faltaba.
+6. Limpiar: quita comentarios, `<metadata>`, elementos y atributos de editores
+   (Inkscape, Illustrator, Sketch, Serif, Figma, RDF), `<script>`, eventos,
+   enlaces `javascript:` y `<g>`/`<defs>` vacíos. Opcional: redondear la
+   geometría a 1, 2 o 3 decimales y compactar. Informa del ahorro de peso.
+   "Formatear código" sangra con dos espacios.
+7. Deshacer y rehacer (hasta 100 pasos); teclear seguido o arrastrar el
+   selector de color cuenta como un paso.
+8. Descarga como SVG (`_editado.svg`) o como PNG, WEBP o JPG a 1×, 2× o 4×
+   (lado mayor máximo 8192 px, calidad 0.92).
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.

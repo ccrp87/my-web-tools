@@ -21,9 +21,22 @@ export type NombreIcono =
   | "mas"
   | "voltearH"
   | "voltearV"
-  | "imagen";
+  | "imagen"
+  | "editarSvg"
+  | "deshacer"
+  | "rehacer";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
+  editarSvg: (
+    <>
+      <path d="M15.7 21.3a1 1 0 0 1-1.4 0l-1.6-1.6a1 1 0 0 1 0-1.4l5.6-5.6a1 1 0 0 1 1.4 0l1.6 1.6a1 1 0 0 1 0 1.4z" />
+      <path d="m18 13-1.4-6.9a1 1 0 0 0-.7-.8L3.2 2a1 1 0 0 0-1.2 1.2l3.3 12.7a1 1 0 0 0 .8.7L13 18" />
+      <path d="m2.3 2.3 7.3 7.3" />
+      <circle cx="11" cy="11" r="2" />
+    </>
+  ),
+  deshacer: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  rehacer: <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />,
   comprimir: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
   redimensionar: <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
   recortar: <path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2" />,
