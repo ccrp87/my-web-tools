@@ -9,6 +9,24 @@ export function cargarImagen(archivo: Blob): Promise<ImageBitmap> {
   return createImageBitmap(archivo, { imageOrientation: "from-image" });
 }
 
+/**
+ * Pinta un SVG (con width/height explícitos) a `tamano` píxeles. Se pasa por un
+ * `<img>` porque `createImageBitmap` no acepta SVG en todos los navegadores.
+ */
+export async function rasterizarSvg(marcado: string, tamano: Tamano): Promise<ImageBitmap> {
+  const url: string = URL.createObjectURL(new Blob([marcado], { type: "image/svg+xml" }));
+  try {
+    const imagen: HTMLImageElement = new Image();
+    imagen.src = url;
+    await imagen.decode();
+    const lienzo: HTMLCanvasElement = crearLienzo(tamano);
+    contexto2d(lienzo).drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    return await createImageBitmap(lienzo);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function crearLienzo(tamano: Tamano): HTMLCanvasElement {
   const lienzo: HTMLCanvasElement = document.createElement("canvas");
   lienzo.width = Math.max(1, Math.round(tamano.ancho));

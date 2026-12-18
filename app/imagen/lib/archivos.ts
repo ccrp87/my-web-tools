@@ -55,9 +55,14 @@ export function extensionDeTipo(tipo: TipoImagenSalida): string {
   return EXTENSIONES[tipo];
 }
 
+/** "logo.svg" + "_recortada" + "svg" → "logo_recortada.svg". */
+export function construirNombreConExtension(nombreOriginal: string, sufijo: string, extension: string): string {
+  return `${nombreBase(nombreOriginal)}${sufijo}.${extension}`;
+}
+
 /** "foto.jpeg" + "_comprimida" + "image/webp" → "foto_comprimida.webp". */
 export function construirNombreSalida(nombreOriginal: string, sufijo: string, tipo: TipoImagenSalida): string {
-  return `${nombreBase(nombreOriginal)}${sufijo}.${extensionDeTipo(tipo)}`;
+  return construirNombreConExtension(nombreOriginal, sufijo, extensionDeTipo(tipo));
 }
 
 /** Porcentaje entero de reducción de peso; 0 si el resultado no es más ligero. */
