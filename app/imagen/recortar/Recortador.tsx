@@ -5,11 +5,19 @@ import { GrupoSegmentado } from "../components/GrupoSegmentado";
 import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
 import { ZonaArchivos } from "../components/ZonaArchivos";
-import { construirNombreSalida, tipoSalidaDe } from "../lib/archivos";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  construirNombreConExtension,
+  construirNombreSalida,
+  isAcceptedImageType,
+  tipoSalidaDe,
+} from "../lib/archivos";
 import type { TipoImagenSalida } from "../lib/archivos";
 import { codificar, descargarBlob, recortarOrientado } from "../lib/lienzo";
 import { fijarTamano, girarTransformacion, PROPORCIONES, valorProporcion } from "../lib/recorte";
 import type { Tamano, Transformacion } from "../lib/recorte";
+import { esSvg, TIPO_SVG } from "../lib/svg";
+import { recortarSvg } from "../lib/svgDocumento";
 import { crearZip } from "../lib/zip";
 import type { ArchivoZip } from "../lib/zip";
 import { CampoNumero } from "./CampoNumero";
@@ -49,11 +57,27 @@ const ACCIONES_TRANSFORMAR: readonly AccionTransformar[] = [
   },
 ];
 
+const SUFIJO_SALIDA: string = "_recortada";
+
+/** Formatos que admite el recortador: los rasterizables más SVG. */
+const ACCEPT_RECORTE: string = [...ACCEPTED_IMAGE_TYPES, TIPO_SVG, ".svg"].join(",");
+const FORMATOS_RECORTE: string = "JPG, PNG, WEBP o SVG";
+
+function esAceptadoRecorte(archivo: File): boolean {
+  return isAcceptedImageType(archivo) || esSvg(archivo);
+}
+
 async function exportar(imagen: ImagenRecorte): Promise<ArchivoZip> {
+  if (imagen.svg) {
+    return {
+      nombre: construirNombreConExtension(imagen.archivo.name, SUFIJO_SALIDA, "svg"),
+      blob: recortarSvg(imagen.svg, imagen.transformacion, imagen.recorte),
+    };
+  }
   const tipo: TipoImagenSalida = tipoSalidaDe(imagen.archivo.type);
   const lienzo: HTMLCanvasElement = recortarOrientado(imagen.bitmap, imagen.transformacion, imagen.recorte);
   const blob: Blob = await codificar(lienzo, tipo, CALIDAD_EXPORTACION);
-  return { nombre: construirNombreSalida(imagen.archivo.name, "_recortada", tipo), blob };
+  return { nombre: construirNombreSalida(imagen.archivo.name, SUFIJO_SALIDA, tipo), blob };
 }
 
 const CLASE_BOTON_SECUNDARIO: string =
@@ -67,7 +91,7 @@ export function Recortador(): React.JSX.Element {
 
   const alRecibir = useCallback(
     (aceptados: File[], rechazados: number): void => {
-      setAviso(rechazados > 0 ? `Se ignoraron ${rechazados} archivo(s) que no son JPG, PNG o WEBP.` : null);
+      setAviso(rechazados > 0 ? `Se ignoraron ${rechazados} archivo(s) que no son ${FORMATOS_RECORTE}.` : null);
       void agregar(aceptados);
     },
     [agregar],
@@ -100,7 +124,13 @@ export function Recortador(): React.JSX.Element {
   if (!seleccionada) {
     return (
       <div className="flex w-full flex-col gap-4">
-        <ZonaArchivos onArchivos={alRecibir} titulo="Arrastra tus imágenes aquí o haz clic para elegirlas" />
+        <ZonaArchivos
+          onArchivos={alRecibir}
+          titulo="Arrastra tus imágenes aquí o haz clic para elegirlas"
+          accept={ACCEPT_RECORTE}
+          esAceptado={esAceptadoRecorte}
+          descripcionFormatos={FORMATOS_RECORTE}
+        />
         {lote.cargando && <p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando imágenes...</p>}
         {aviso && (
           <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
@@ -153,7 +183,14 @@ export function Recortador(): React.JSX.Element {
           })}
         </div>
 
-        <ZonaArchivos onArchivos={alRecibir} compacta titulo="Añadir más imágenes" />
+        <ZonaArchivos
+          onArchivos={alRecibir}
+          compacta
+          titulo="Añadir más imágenes"
+          accept={ACCEPT_RECORTE}
+          esAceptado={esAceptadoRecorte}
+          descripcionFormatos={FORMATOS_RECORTE}
+        />
         {aviso && (
           <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
             {aviso}

@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cargarImagen } from "../lib/lienzo";
+import { cargarImagen, rasterizarSvg } from "../lib/lienzo";
+import { esSvg, TIPO_SVG } from "../lib/svg";
+import { prepararSvg } from "../lib/svgDocumento";
+import type { SvgPreparado } from "../lib/svgDocumento";
 import {
   recorteInicial,
   TRANSFORMACION_INICIAL,
@@ -16,8 +19,23 @@ export interface ImagenRecorte {
   archivo: File;
   urlMiniatura: string;
   bitmap: ImageBitmap;
+  /** Solo en archivos SVG: se exportan como vector en vez de rasterizarse. */
+  svg: SvgPreparado | null;
   transformacion: Transformacion;
   recorte: Rect;
+}
+
+interface FuenteRecorte {
+  bitmap: ImageBitmap;
+  svg: SvgPreparado | null;
+}
+
+async function cargarFuente(archivo: File): Promise<FuenteRecorte> {
+  if (!esSvg(archivo)) {
+    return { bitmap: await cargarImagen(archivo), svg: null };
+  }
+  const svg: SvgPreparado = prepararSvg(await archivo.text());
+  return { bitmap: await rasterizarSvg(svg.marcado, svg.tamano), svg };
 }
 
 export interface LoteRecorte {
@@ -79,12 +97,14 @@ export function useLoteRecorte(): LoteRecorte {
       const nuevas: ImagenRecorte[] = [];
       for (const archivo of archivos) {
         try {
-          const bitmap: ImageBitmap = await cargarImagen(archivo);
+          const { bitmap, svg }: FuenteRecorte = await cargarFuente(archivo);
           nuevas.push({
             id: crypto.randomUUID(),
             archivo,
-            urlMiniatura: URL.createObjectURL(archivo),
+            // El SVG ya validado se sirve con su tipo aunque el archivo no lo declare.
+            urlMiniatura: URL.createObjectURL(svg ? new Blob([svg.marcado], { type: TIPO_SVG }) : archivo),
             bitmap,
+            svg,
             transformacion: TRANSFORMACION_INICIAL,
             recorte: recorteInicial({ ancho: bitmap.width, alto: bitmap.height }, valorProporcion(proporcion)),
           });

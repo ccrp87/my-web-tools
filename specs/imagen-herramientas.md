@@ -47,6 +47,11 @@ navegador (las imágenes no se suben a ningún servidor).
 6. Descarga de la imagen actual o de todas en ZIP; conserva el formato
    original (calidad 0.92) con sufijo "_recortada".
 7. Las coordenadas del recorte son píxeles de la imagen ya orientada (EXIF incluido).
+8. También admite SVG, que se descarga como SVG vectorial: el original se
+   envuelve en un SVG cuyo viewBox es el recorte, con el giro y el volteo como
+   `transform`. Se trabaja con el lado mayor entre 1024 y 4096 px (los iconos
+   se amplían y los enormes se reducen) y la salida vuelve a la escala del
+   archivo original. La vista previa rasteriza el SVG mediante `<img>`.
 
 ## Herramientas en lote (comunes)
 Redimensionar, Convertir y Marca de agua usan la plantilla
