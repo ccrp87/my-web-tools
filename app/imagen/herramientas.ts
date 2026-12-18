@@ -42,6 +42,15 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     usaIa: false,
   },
   {
+    id: "editar-svg",
+    nombre: "Editar SVG",
+    descripcion: "Cambia colores y tamaño, limpia el código y exporta a PNG, WEBP o JPG.",
+    icono: "editarSvg",
+    categorias: ["editar", "convertir"],
+    ruta: "/imagen/editar-svg",
+    usaIa: false,
+  },
+  {
     id: "quitar-fondo",
     nombre: "Quitar fondo",
     descripcion: "Detecta el sujeto y descarga un PNG con fondo transparente.",

@@ -13,17 +13,18 @@ export interface SvgPreparado {
 }
 
 export interface SvgRedimensionado {
+  marcado: string;
   blob: Blob;
   tamano: Tamano;
 }
 
-interface SvgLeido {
+export interface SvgLeido {
   raiz: Element;
   intrinseco: Tamano;
 }
 
 /** Valida el texto como SVG y devuelve su raíz con el tamaño intrínseco. */
-function leerSvg(texto: string): SvgLeido {
+export function leerSvg(texto: string): SvgLeido {
   const documento: Document = new DOMParser().parseFromString(texto, TIPO_SVG);
   const raiz: Element = documento.documentElement;
   if (documento.getElementsByTagName("parsererror").length > 0 || raiz.localName !== "svg") {
@@ -79,5 +80,5 @@ export function redimensionarSvg(texto: string, calcularDestino: (original: Tama
     raiz.setAttribute("preserveAspectRatio", "none");
   }
   const marcado: string = new XMLSerializer().serializeToString(raiz.ownerDocument);
-  return { blob: new Blob([marcado], { type: TIPO_SVG }), tamano };
+  return { marcado, blob: new Blob([marcado], { type: TIPO_SVG }), tamano };
 }

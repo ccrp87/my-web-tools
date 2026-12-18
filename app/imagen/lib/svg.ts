@@ -172,3 +172,13 @@ export function componerRecorteSvg(
     `</g></svg>`,
   ].join("");
 }
+
+/** Lado mayor máximo al exportar a PNG/WEBP/JPG, para no superar el límite del canvas. */
+export const LADO_EXPORTACION_MAXIMO: number = 8192;
+
+/** Tamaño en píxeles al exportar a `escala`, limitado a `LADO_EXPORTACION_MAXIMO`. */
+export function tamanoExportacion(original: Tamano, escala: number): Tamano {
+  const ladoMayor: number = Math.max(original.ancho, original.alto) * escala;
+  const factor: number = Math.min(escala, (escala * LADO_EXPORTACION_MAXIMO) / ladoMayor);
+  return escalarTamano(original, factor);
+}
