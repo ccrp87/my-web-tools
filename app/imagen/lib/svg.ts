@@ -1,9 +1,10 @@
 import type { Rect, Tamano, Transformacion } from "./recorte";
 import { tamanoOrientado } from "./recorte";
+import { ACCEPTED_IMAGE_TYPES, isAcceptedImageType } from "./archivos";
 
 /** Operaciones puras sobre SVG (sin DOM), para recortarlo sin perder el vector. */
 
-export const TIPO_SVG: "image/svg+xml" = "image/svg+xml";
+export const TIPO_SVG = "image/svg+xml" as const;
 
 /** Tamaño que usan los navegadores cuando un SVG no declara ninguno. */
 export const TAMANO_SVG_POR_DEFECTO: Tamano = { ancho: 300, alto: 150 };
@@ -36,6 +37,24 @@ export interface AtributosSvg {
 
 export function esSvg(archivo: File): boolean {
   return archivo.type === TIPO_SVG || archivo.name.toLowerCase().endsWith(".svg");
+}
+
+/** Entrada de las herramientas que admiten JPG, PNG, WEBP y además SVG. */
+export const ACCEPT_CON_SVG: string = [...ACCEPTED_IMAGE_TYPES, TIPO_SVG, ".svg"].join(",");
+export const DESCRIPCION_CON_SVG: string = "JPG, PNG, WEBP o SVG";
+
+export function esImagenOSvg(archivo: File): boolean {
+  return isAcceptedImageType(archivo) || esSvg(archivo);
+}
+
+/** Margen relativo por debajo del cual el redondeo no cuenta como deformar. */
+const TOLERANCIA_PROPORCION: number = 0.01;
+
+/** `true` si pasar de `original` a `destino` estira el dibujo en un eje. */
+export function seDeforma(original: Tamano, destino: Tamano): boolean {
+  const escalaX: number = destino.ancho / original.ancho;
+  const escalaY: number = destino.alto / original.alto;
+  return Math.abs(escalaX - escalaY) / Math.max(escalaX, escalaY) > TOLERANCIA_PROPORCION;
 }
 
 /** Convierte "12mm", "40", "1.5in" a píxeles; `null` si es relativo (%, em) o inválido. */

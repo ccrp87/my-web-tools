@@ -5,18 +5,12 @@ import { GrupoSegmentado } from "../components/GrupoSegmentado";
 import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
 import { ZonaArchivos } from "../components/ZonaArchivos";
-import {
-  ACCEPTED_IMAGE_TYPES,
-  construirNombreConExtension,
-  construirNombreSalida,
-  isAcceptedImageType,
-  tipoSalidaDe,
-} from "../lib/archivos";
+import { construirNombreConExtension, construirNombreSalida, tipoSalidaDe } from "../lib/archivos";
 import type { TipoImagenSalida } from "../lib/archivos";
 import { codificar, descargarBlob, recortarOrientado } from "../lib/lienzo";
 import { fijarTamano, girarTransformacion, PROPORCIONES, valorProporcion } from "../lib/recorte";
 import type { Tamano, Transformacion } from "../lib/recorte";
-import { esSvg, TIPO_SVG } from "../lib/svg";
+import { ACCEPT_CON_SVG, DESCRIPCION_CON_SVG, esImagenOSvg } from "../lib/svg";
 import { recortarSvg } from "../lib/svgDocumento";
 import { crearZip } from "../lib/zip";
 import type { ArchivoZip } from "../lib/zip";
@@ -59,14 +53,6 @@ const ACCIONES_TRANSFORMAR: readonly AccionTransformar[] = [
 
 const SUFIJO_SALIDA: string = "_recortada";
 
-/** Formatos que admite el recortador: los rasterizables más SVG. */
-const ACCEPT_RECORTE: string = [...ACCEPTED_IMAGE_TYPES, TIPO_SVG, ".svg"].join(",");
-const FORMATOS_RECORTE: string = "JPG, PNG, WEBP o SVG";
-
-function esAceptadoRecorte(archivo: File): boolean {
-  return isAcceptedImageType(archivo) || esSvg(archivo);
-}
-
 async function exportar(imagen: ImagenRecorte): Promise<ArchivoZip> {
   if (imagen.svg) {
     return {
@@ -91,7 +77,7 @@ export function Recortador(): React.JSX.Element {
 
   const alRecibir = useCallback(
     (aceptados: File[], rechazados: number): void => {
-      setAviso(rechazados > 0 ? `Se ignoraron ${rechazados} archivo(s) que no son ${FORMATOS_RECORTE}.` : null);
+      setAviso(rechazados > 0 ? `Se ignoraron ${rechazados} archivo(s) que no son ${DESCRIPCION_CON_SVG}.` : null);
       void agregar(aceptados);
     },
     [agregar],
@@ -127,9 +113,9 @@ export function Recortador(): React.JSX.Element {
         <ZonaArchivos
           onArchivos={alRecibir}
           titulo="Arrastra tus imágenes aquí o haz clic para elegirlas"
-          accept={ACCEPT_RECORTE}
-          esAceptado={esAceptadoRecorte}
-          descripcionFormatos={FORMATOS_RECORTE}
+          accept={ACCEPT_CON_SVG}
+          esAceptado={esImagenOSvg}
+          descripcionFormatos={DESCRIPCION_CON_SVG}
         />
         {lote.cargando && <p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando imágenes...</p>}
         {aviso && (
@@ -187,9 +173,9 @@ export function Recortador(): React.JSX.Element {
           onArchivos={alRecibir}
           compacta
           titulo="Añadir más imágenes"
-          accept={ACCEPT_RECORTE}
-          esAceptado={esAceptadoRecorte}
-          descripcionFormatos={FORMATOS_RECORTE}
+          accept={ACCEPT_CON_SVG}
+          esAceptado={esImagenOSvg}
+          descripcionFormatos={DESCRIPCION_CON_SVG}
         />
         {aviso && (
           <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">

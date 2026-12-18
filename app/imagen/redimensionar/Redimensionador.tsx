@@ -2,9 +2,13 @@
 
 import { useCallback, useState } from "react";
 import { HerramientaLote } from "../components/lote/HerramientaLote";
+import type { FormatosEntrada } from "../components/lote/HerramientaLote";
 import { useLoteImagenes } from "../components/lote/useLoteImagenes";
 import type { ResultadoLote } from "../components/lote/useLoteImagenes";
-import { construirNombreSalida, tipoSalidaDe } from "../lib/archivos";
+import { construirNombreConExtension, construirNombreSalida, tipoSalidaDe } from "../lib/archivos";
+import { ACCEPT_CON_SVG, DESCRIPCION_CON_SVG, esImagenOSvg, esSvg } from "../lib/svg";
+import { redimensionarSvg } from "../lib/svgDocumento";
+import type { SvgRedimensionado } from "../lib/svgDocumento";
 import type { TipoImagenSalida } from "../lib/archivos";
 import { cargarImagen, codificar } from "../lib/lienzo";
 import type { Tamano } from "../lib/recorte";
@@ -34,7 +38,31 @@ function aMedida(texto: string): number | null {
   return Number.isFinite(numero) && numero > 0 ? numero : null;
 }
 
+const SUFIJO_SALIDA: string = "_redimensionada";
+
+const FORMATOS: FormatosEntrada = {
+  accept: ACCEPT_CON_SVG,
+  esAceptado: esImagenOSvg,
+  descripcion: DESCRIPCION_CON_SVG,
+};
+
+/** El SVG solo cambia de width/height: sigue siendo vectorial. */
+async function redimensionarVectorial(archivo: File, opciones: OpcionesRedimension): Promise<ResultadoLote> {
+  const { blob, tamano }: SvgRedimensionado = redimensionarSvg(
+    await archivo.text(),
+    (original: Tamano): Tamano => calcularTamanoDestino(original, opciones),
+  );
+  return {
+    blob,
+    nombre: construirNombreConExtension(archivo.name, SUFIJO_SALIDA, "svg"),
+    detalle: `${tamano.ancho} × ${tamano.alto}`,
+  };
+}
+
 async function redimensionar(archivo: File, opciones: OpcionesRedimension): Promise<ResultadoLote> {
+  if (esSvg(archivo)) {
+    return redimensionarVectorial(archivo, opciones);
+  }
   const bitmap: ImageBitmap = await cargarImagen(archivo);
   try {
     const destino: Tamano = calcularTamanoDestino({ ancho: bitmap.width, alto: bitmap.height }, opciones);
@@ -42,7 +70,7 @@ async function redimensionar(archivo: File, opciones: OpcionesRedimension): Prom
     const blob: Blob = await codificar(escalarImagen(bitmap, destino), tipo, CALIDAD_EXPORTACION);
     return {
       blob,
-      nombre: construirNombreSalida(archivo.name, "_redimensionada", tipo),
+      nombre: construirNombreSalida(archivo.name, SUFIJO_SALIDA, tipo),
       detalle: `${destino.ancho} × ${destino.alto}`,
     };
   } finally {
@@ -198,6 +226,7 @@ export function Redimensionador(): React.JSX.Element {
       accionEnCurso="Redimensionando..."
       nombreZip="imagenes_redimensionadas.zip"
       ajustes={ajustes}
+      formatos={FORMATOS}
       motivoBloqueo={faltanMedidas ? "Indica el ancho, el alto o ambos." : null}
     />
   );
