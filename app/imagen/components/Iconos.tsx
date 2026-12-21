@@ -67,7 +67,11 @@ export type NombreIcono =
   | "cuentagotas"
   | "textoIzquierda"
   | "textoCentro"
-  | "textoDerecha";
+  | "textoDerecha"
+  | "unirFormas"
+  | "restarFormas"
+  | "intersecarFormas"
+  | "excluirFormas";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   editarSvg: (
@@ -214,6 +218,10 @@ const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   distribuirV: <path d="M3 3h18M3 21h18M7 9h10v6H7z" />,
   agrupar: <path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 7h6v6H7zM11 11h6v6h-6z" />,
   desagrupar: <path d="M4 4h7v7H4zM13 13h7v7h-7z" />,
+  unirFormas: <path d="M3 3h12v6h6v12H9v-6H3z" />,
+  restarFormas: <path d="M3 3h12v6H9v6H3zM15 15h6v6h-6z" />,
+  intersecarFormas: <path d="M9 9h6v6H9zM3 9V3h6M15 21h6v-6" />,
+  excluirFormas: <path d="M3 3h12v6H9v6H3zM15 9h6v12H9v-6h6z" />,
   capas: <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" />,
   codigo: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
   flechaDerecha: <path d="m9 18 6-6-6-6" />,

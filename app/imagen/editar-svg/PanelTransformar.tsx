@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
+import type { OperacionTrazados } from "../lib/svgBuscatrazos";
 import type { CampoMedida, EjeVolteo, Medidas } from "../lib/svgTransformacion";
 
 /** Respecto a qué se alinea: la caja de toda la selección o el dibujo entero. */
@@ -22,7 +23,18 @@ interface PanelTransformarProps {
   onDistribuir: (eje: EjeDistribucion) => void;
   onAgrupar: () => void;
   onDesagrupar: () => void;
+  /** Se pueden combinar (dos o más trazados o formas). */
+  puedeCombinar: boolean;
+  combinando: boolean;
+  onCombinar: (operacion: OperacionTrazados) => void;
 }
+
+const OPERACIONES: readonly { operacion: OperacionTrazados; icono: NombreIcono; nombre: string }[] = [
+  { operacion: "unir", icono: "unirFormas", nombre: "Unir" },
+  { operacion: "restar", icono: "restarFormas", nombre: "Restar las de arriba a la de abajo" },
+  { operacion: "intersecar", icono: "intersecarFormas", nombre: "Intersecar (dejar solo lo común)" },
+  { operacion: "excluir", icono: "excluirFormas", nombre: "Excluir (quitar lo común)" },
+];
 
 const CLASE_ICONO: string =
   "flex h-7 w-7 items-center justify-center rounded-md text-zinc-700 hover:bg-black/[.06] disabled:cursor-not-allowed disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-white/[.08]";
@@ -97,6 +109,9 @@ export function PanelTransformar({
   onDistribuir,
   onAgrupar,
   onDesagrupar,
+  puedeCombinar,
+  combinando,
+  onCombinar,
 }: PanelTransformarProps): React.JSX.Element {
   const [proporcional, setProporcional] = useState<boolean>(false);
   // Con un solo elemento solo tiene sentido alinearlo con el dibujo.
@@ -218,6 +233,27 @@ export function PanelTransformar({
           Desagrupar
         </button>
       </div>
+
+      {cantidad > 1 && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{combinando ? "Combinando…" : "Combinar formas"}</span>
+          <div className="flex gap-0.5">
+            {OPERACIONES.map(({ operacion, icono, nombre }) => (
+              <button
+                key={operacion}
+                type="button"
+                aria-label={nombre}
+                title={puedeCombinar ? nombre : `${nombre} (solo trazados y formas)`}
+                disabled={!puedeCombinar || combinando}
+                onClick={(): void => onCombinar(operacion)}
+                className={CLASE_ICONO}
+              >
+                <Icono nombre={icono} tamano={15} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

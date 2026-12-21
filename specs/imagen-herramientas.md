@@ -167,6 +167,14 @@ desplaza.
    - Portapapeles: Ctrl+C/Ctrl+X copian el código SVG de la selección (con los
      `<defs>` que usa); Ctrl+V pega elementos o un SVG completo (de este u otro
      lienzo, o de otra app) con ids nuevos, desplazado en cada pegado.
+   - Combinar formas (buscatrazos, con dos o más trazados, rectángulos,
+     círculos, elipses, polígonos o polilíneas; no textos, imágenes, líneas
+     ni grupos): unir, restar las de arriba a la de abajo, intersecar (lo
+     común a todas) y excluir (quitar lo común). El resultado es un `<path>`
+     que conserva las curvas, ocupa el lugar y toma el estilo y el id de la
+     forma de arriba (al restar, de la de abajo); respeta los `transform` de
+     las formas y de sus grupos. Si no queda nada se avisa y no se cambia.
+     El cálculo usa paper.js, que solo se descarga la primera vez.
 6. Panel de selección: relleno y trazo como «Sin», «Plano» (color),
    «Lineal» o «Radial»; opacidad. Si el SVG usa `<style>` o la propiedad ya
    estaba en `style`, se escribe en `style`; si no, como atributo. Duplicar
