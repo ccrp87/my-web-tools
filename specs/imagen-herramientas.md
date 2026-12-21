@@ -149,7 +149,9 @@ guardado y deshacer/rehacer.
    Duplicar (Ctrl+D, sin repetir ids) y eliminar (Supr).
 7. Capas: árbol de elementos (lo de arriba primero) para elegir, ocultar
    (`display="none"`), bloquear (`data-bloqueado`, que «Limpiar» quita) y
-   subir o bajar en el orden de dibujo.
+   subir o bajar en el orden de dibujo. Cada capa admite un alias (doble clic
+   en el nombre o el lápiz): se guarda en `data-alias` (máx. 60 caracteres,
+   «Limpiar» lo conserva), se muestra en lugar del id y vacío lo quita.
 8. Dibujar: rectángulo (R), elipse (E), línea (L) arrastrando (Mayús: cuadrado,
    círculo o múltiplos de 45°); texto (T) con un clic; pluma (P): clic añade
    un nodo recto, arrastrar crea una curva, clic en el primer nodo cierra,

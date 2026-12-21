@@ -44,7 +44,8 @@ export type NombreIcono =
   | "volver"
   | "nube"
   | "carpeta"
-  | "archivo";
+  | "archivo"
+  | "lapiz";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   editarSvg: (
@@ -55,6 +56,7 @@ const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
       <circle cx="11" cy="11" r="2" />
     </>
   ),
+  lapiz: <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5zM15 5l4 4" />,
   volver: <path d="M19 12H5M12 19l-7-7 7-7" />,
   nube: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z" />,
   carpeta: <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" />,
