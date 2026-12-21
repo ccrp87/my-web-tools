@@ -108,7 +108,8 @@ function mensajeDe(error: unknown): string {
 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }): React.JSX.Element {
   return (
-    <section className="flex flex-col gap-3 border-t border-black/[.08] pt-4 dark:border-white/[.145]">
+    // La primera sección del panel no lleva separador: el borde del panel ya la delimita.
+    <section className="flex flex-col gap-3 border-t border-black/[.08] pt-4 first-of-type:border-t-0 first-of-type:pt-0 dark:border-white/[.145]">
       <h3 className="text-sm font-semibold text-black dark:text-zinc-50">{titulo}</h3>
       {children}
     </section>
