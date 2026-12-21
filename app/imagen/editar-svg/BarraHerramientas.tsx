@@ -2,7 +2,9 @@
 
 import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
-import type { EstiloNuevo } from "../lib/svgFormas";
+import { LADOS_MAXIMOS, LADOS_MINIMOS } from "../lib/svgFormas";
+import type { EstiloNuevo, OpcionesForma } from "../lib/svgFormas";
+import { ACEPTA_IMAGEN_INSERTABLE } from "../lib/svgImagen";
 import type { Herramienta } from "./tipos";
 
 interface DefinicionHerramienta {
@@ -19,8 +21,11 @@ export const HERRAMIENTAS: readonly DefinicionHerramienta[] = [
   { id: "pluma", icono: "pluma", nombre: "Pluma (clic: recta, arrastrar: curva, Intro: terminar)", tecla: "P" },
   { id: "rectangulo", icono: "rectangulo", nombre: "Rectángulo", tecla: "R" },
   { id: "elipse", icono: "elipse", nombre: "Elipse", tecla: "E" },
+  { id: "poligono", icono: "poligono", nombre: "Polígono (Mayús: recto)", tecla: "Y" },
+  { id: "estrella", icono: "estrella", nombre: "Estrella (Mayús: recta)", tecla: "S" },
   { id: "linea", icono: "linea", nombre: "Línea", tecla: "L" },
   { id: "texto", icono: "texto", nombre: "Texto", tecla: "T" },
+  { id: "cuentagotas", icono: "cuentagotas", nombre: "Cuentagotas (copia el estilo a la selección)", tecla: "I" },
 ];
 
 const COLOR_INICIAL_RELLENO: string = "#4f46e5";
@@ -29,8 +34,48 @@ const COLOR_INICIAL_TRAZO: string = "#111827";
 interface BarraHerramientasProps {
   herramienta: Herramienta;
   estilo: EstiloNuevo;
+  opcionesForma: OpcionesForma;
   onHerramienta: (herramienta: Herramienta) => void;
   onEstilo: (estilo: EstiloNuevo) => void;
+  onOpcionesForma: (opciones: OpcionesForma) => void;
+  onImagen: (archivo: File) => void;
+}
+
+const CLASE_NUMERO: string =
+  "h-6 w-9 rounded border border-black/[.1] bg-background px-0.5 text-center text-[11px] tabular-nums [appearance:textfield] dark:border-white/[.15] [&::-webkit-inner-spin-button]:appearance-none";
+
+/** Lados del polígono o puntas de la estrella (solo con esas herramientas). */
+function CampoLados({
+  herramienta,
+  opciones,
+  onCambiar,
+}: {
+  herramienta: "poligono" | "estrella";
+  opciones: OpcionesForma;
+  onCambiar: (opciones: OpcionesForma) => void;
+}): React.JSX.Element {
+  const clave: keyof OpcionesForma = herramienta === "poligono" ? "lados" : "puntas";
+  const etiqueta: string = herramienta === "poligono" ? "Lados del polígono" : "Puntas de la estrella";
+  return (
+    <label className="flex flex-col items-center gap-0.5 text-[10px] leading-3 text-zinc-500 dark:text-zinc-400" title={etiqueta}>
+      <input
+        type="number"
+        min={LADOS_MINIMOS}
+        max={LADOS_MAXIMOS}
+        step={1}
+        aria-label={etiqueta}
+        value={opciones[clave]}
+        onChange={(evento): void => {
+          const valor: number = Math.round(Number(evento.target.value));
+          if (Number.isFinite(valor) && valor >= LADOS_MINIMOS && valor <= LADOS_MAXIMOS) {
+            onCambiar({ ...opciones, [clave]: valor });
+          }
+        }}
+        className={CLASE_NUMERO}
+      />
+      {herramienta === "poligono" ? "lados" : "puntas"}
+    </label>
+  );
 }
 
 interface MuestraColorProps {
@@ -86,7 +131,15 @@ function MuestraColor({ etiqueta, valor, porDefecto, hueco, onCambiar }: Muestra
  * Barra vertical de herramientas (en pantallas estrechas, horizontal) con el estilo
  * de las formas nuevas: relleno, trazo y grosor.
  */
-export function BarraHerramientas({ herramienta, estilo, onHerramienta, onEstilo }: BarraHerramientasProps): React.JSX.Element {
+export function BarraHerramientas({
+  herramienta,
+  estilo,
+  opcionesForma,
+  onHerramienta,
+  onEstilo,
+  onOpcionesForma,
+  onImagen,
+}: BarraHerramientasProps): React.JSX.Element {
   return (
     <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-black/[.08] bg-background px-1.5 py-1 lg:w-12 lg:flex-col lg:overflow-visible lg:border-r lg:border-b-0 lg:px-0 lg:py-2 dark:border-white/[.1]">
       <div className="flex gap-0.5 lg:flex-col" role="toolbar" aria-label="Herramientas" aria-orientation="vertical">
@@ -110,6 +163,25 @@ export function BarraHerramientas({ herramienta, estilo, onHerramienta, onEstilo
             </button>
           );
         })}
+        <label
+          title="Insertar imagen (PNG, JPG, WebP o GIF)"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-700 hover:bg-black/[.06] dark:text-zinc-300 dark:hover:bg-white/[.08]"
+        >
+          <Icono nombre="imagen" tamano={17} />
+          <input
+            type="file"
+            accept={ACEPTA_IMAGEN_INSERTABLE}
+            aria-label="Insertar imagen"
+            className="sr-only"
+            onChange={(evento): void => {
+              const archivo: File | undefined = evento.target.files?.[0];
+              evento.target.value = "";
+              if (archivo) {
+                onImagen(archivo);
+              }
+            }}
+          />
+        </label>
       </div>
       <span className="mx-1 h-6 w-px shrink-0 bg-black/[.1] lg:mx-0 lg:my-1.5 lg:h-px lg:w-6 dark:bg-white/[.12]" />
       <div className="flex items-start gap-1.5 lg:flex-col lg:items-center">
@@ -140,8 +212,11 @@ export function BarraHerramientas({ herramienta, estilo, onHerramienta, onEstilo
               onEstilo({ ...estilo, grosor });
             }
           }}
-          className="h-6 w-9 rounded border border-black/[.1] bg-background px-0.5 text-center text-[11px] tabular-nums [appearance:textfield] dark:border-white/[.15] [&::-webkit-inner-spin-button]:appearance-none"
+          className={CLASE_NUMERO}
         />
+        {(herramienta === "poligono" || herramienta === "estrella") && (
+          <CampoLados herramienta={herramienta} opciones={opcionesForma} onCambiar={onOpcionesForma} />
+        )}
       </div>
     </div>
   );

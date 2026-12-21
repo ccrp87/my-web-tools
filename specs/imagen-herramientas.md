@@ -167,10 +167,28 @@ desplaza.
    - Portapapeles: Ctrl+C/Ctrl+X copian el código SVG de la selección (con los
      `<defs>` que usa); Ctrl+V pega elementos o un SVG completo (de este u otro
      lienzo, o de otra app) con ids nuevos, desplazado en cada pegado.
-6. Panel de selección: relleno y trazo (color o «sin»), grosor, opacidad; en
-   `<text>`, tamaño, familia y contenido. Si el SVG usa `<style>` o la
-   propiedad ya estaba en `style`, se escribe en `style`; si no, como atributo.
-   Duplicar (Ctrl+D, sin repetir ids) y eliminar (Supr), también con varios.
+6. Panel de selección: relleno y trazo como «Sin», «Plano» (color),
+   «Lineal» o «Radial»; opacidad. Si el SVG usa `<style>` o la propiedad ya
+   estaba en `style`, se escribe en `style`; si no, como atributo. Duplicar
+   (Ctrl+D, sin repetir ids) y eliminar (Supr), también con varios.
+   - Degradados: se crean en un `<defs>` al final del SVG (para no mover las
+     rutas) con id libre (`degradado-N`), uno compartido por la selección;
+     empiezan del color actual a blanco. Barra de paradas: clic añade una
+     parada con el color interpolado, arrastrar la mueve; la elegida cambia
+     de color y opacidad y se quita si quedan más de dos. El lineal tiene
+     ángulo (la dirección cruza toda la caja). Cambiar entre lineal y radial
+     conserva las paradas; las definiciones que dejan de usarse se borran.
+   - Trazo: grosor, línea continua, guiones, puntos o guion-punto (el patrón
+     escala con el grosor; uno ajeno se muestra como «personalizado»),
+     extremos (plano, redondo, cuadrado) y esquinas (inglete, redonda,
+     bisel). En `<line>`, `<polyline>` y `<path>`, flechas al inicio y al
+     final como `<marker>` del editor (`data-flecha`) que siguen el color
+     del trazo y se borran si nadie las usa.
+   - Texto: contenido multilínea (cada línea es un `<tspan>` con `dy="1.2em"`),
+     familia (genéricas, del sistema o Google Fonts), tamaño, negrita,
+     cursiva y alineación (`text-anchor`). Las de Google se descargan (solo
+     el subconjunto latino) y se incrustan como `@font-face` en
+     `<style data-fuente>`, así el SVG se ve igual fuera del editor.
 7. Capas: árbol de elementos (lo de arriba primero) para elegir, ocultar
    (`display="none"`), bloquear (`data-bloqueado`, que «Limpiar» quita) y
    subir o bajar en el orden de dibujo. Cada capa admite un alias (doble clic
@@ -178,8 +196,10 @@ desplaza.
    «Limpiar» lo conserva), se muestra en lugar del id y vacío lo quita. Los
    grupos se pliegan y despliegan; las acciones salvo visibilidad aparecen al
    pasar por encima.
-8. Dibujar: rectángulo (R), elipse (E), línea (L) arrastrando (Mayús: cuadrado,
-   círculo o múltiplos de 45°); texto (T) con un clic; pluma (P): clic añade
+8. Dibujar: rectángulo (R), elipse (E), línea (L), polígono (Y) y estrella
+   (S) arrastrando (Mayús: cuadrado, círculo, múltiplos de 45° o polígono y
+   estrella derechos, con un vértice arriba); el número de lados (3–64) o
+   de puntas se elige en la barra; texto (T) con un clic; pluma (P): clic añade
    un nodo recto, arrastrar crea una curva, clic en el primer nodo cierra,
    doble clic o Intro termina y Esc cancela. Lo nuevo usa el relleno, trazo y
    grosor de la barra (las líneas solo trazo, el texto solo relleno), se añade
@@ -220,6 +240,13 @@ desplaza.
 17. «Cerrar lienzo» borra la copia del navegador (el archivo de Drive no se
     toca) y vuelve a la ventana de inicio; si no está al día en Drive pide
     confirmación.
+18. Cuentagotas (I): con elementos seleccionados, clic en otro copia su
+    relleno (también degradado), trazo, grosor, patrón, extremos, esquinas y
+    opacidad; si el origen es un texto, también la letra (solo a textos).
+    Los valores por defecto no se escriben. Sin selección avisa.
+19. Imágenes: «Insertar imagen» en la barra o pegar un archivo (Ctrl+V) añade
+    PNG, JPG, WebP o GIF como `<image>` con URL de datos, centrada y sin
+    pasar del 80 % del dibujo; las de más de 2048 px se reducen.
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.

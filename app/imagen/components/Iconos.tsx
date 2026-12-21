@@ -61,7 +61,13 @@ export type NombreIcono =
   | "capas"
   | "codigo"
   | "flechaDerecha"
-  | "ajustes";
+  | "ajustes"
+  | "poligono"
+  | "estrella"
+  | "cuentagotas"
+  | "textoIzquierda"
+  | "textoCentro"
+  | "textoDerecha";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   editarSvg: (
@@ -72,6 +78,18 @@ const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
       <circle cx="11" cy="11" r="2" />
     </>
   ),
+  poligono: <path d="M12 2.5 20.7 7.5v9L12 21.5 3.3 16.5v-9z" />,
+  estrella: <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z" />,
+  cuentagotas: (
+    <>
+      <path d="m2 22 1-1h3l9-9" />
+      <path d="M3 21v-3l9-9" />
+      <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3z" />
+    </>
+  ),
+  textoIzquierda: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
+  textoCentro: <path d="M4 6h16M7 10h10M4 14h16M7 18h10" />,
+  textoDerecha: <path d="M4 6h16M10 10h10M4 14h16M10 18h10" />,
   lapiz: <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5zM15 5l4 4" />,
   volver: <path d="M19 12H5M12 19l-7-7 7-7" />,
   nube: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z" />,
