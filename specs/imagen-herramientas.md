@@ -266,6 +266,12 @@ desplaza.
 19. Imágenes: «Insertar imagen» en la barra o pegar un archivo (Ctrl+V) añade
     PNG, JPG, WebP o GIF como `<image>` con URL de datos, centrada y sin
     pasar del 80 % del dibujo; las de más de 2048 px se reducen.
+20. Vectorizar imagen (calco): con una sola imagen elegida, «Vectorizar»
+    (2, 4, 8, 16 o 32 colores) la sustituye por un grupo de trazados, uno por
+    color, en el mismo sitio (respeta `transform` y `preserveAspectRatio`).
+    Usa imagetracerjs (se carga al usarlo) sobre la imagen reducida a 800 px
+    como mucho; lo transparente se descarta. Las imágenes enlazadas desde
+    otro sitio sin CORS no se pueden leer: se avisa.
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.
