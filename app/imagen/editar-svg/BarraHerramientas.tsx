@@ -19,6 +19,7 @@ export const HERRAMIENTAS: readonly DefinicionHerramienta[] = [
   { id: "seleccionar", icono: "puntero", nombre: "Seleccionar y mover", tecla: "V" },
   { id: "nodos", icono: "nodos", nombre: "Editar nodos", tecla: "A" },
   { id: "pluma", icono: "pluma", nombre: "Pluma (clic: recta, arrastrar: curva, Intro: terminar)", tecla: "P" },
+  { id: "lapiz", icono: "lapiz", nombre: "Lápiz (dibujo a mano alzada; vuelve al inicio para cerrar)", tecla: "N" },
   { id: "rectangulo", icono: "rectangulo", nombre: "Rectángulo", tecla: "R" },
   { id: "elipse", icono: "elipse", nombre: "Elipse", tecla: "E" },
   { id: "poligono", icono: "poligono", nombre: "Polígono (Mayús: recto)", tecla: "Y" },

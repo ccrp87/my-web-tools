@@ -42,6 +42,7 @@ import { alternarEnSeleccion, normalizarSeleccion, rutaAlEntrar, rutaAlPulsar, r
 import { cajaEnSistema, giroDeMatriz, matrizEnPadre } from "../lib/svgTransformacion";
 import type { Medidas } from "../lib/svgTransformacion";
 import { formatearTrazado, moverNodo, nodosDeTrazado, trazadoDePluma } from "../lib/svgTrazado";
+import { PASO_LAPIZ_PX, TOLERANCIA_LAPIZ_PX, trazadoDeLapiz } from "../lib/svgLapiz";
 import type { Comando, NodoPluma, NodoVisible, RefNodo } from "../lib/svgTrazado";
 import type { EstiloCopiado, EstiloSeleccion, Herramienta } from "./tipos";
 
@@ -210,7 +211,25 @@ interface OperacionPluma {
   inversa: Matriz;
 }
 
-type Operacion = OperacionTransformar | OperacionGrupo | OperacionRecuadro | OperacionNodo | OperacionForma | OperacionPluma;
+/** Trazo a mano alzada: puntos en unidades del dibujo y el último en pantalla (para no guardar de más). */
+interface OperacionLapiz {
+  tipo: "lapiz";
+  elemento: Element;
+  puntos: Punto[];
+  inicio: Punto;
+  ultimo: Punto;
+  inversa: Matriz;
+  pantalla: Matriz;
+}
+
+type Operacion =
+  | OperacionTransformar
+  | OperacionGrupo
+  | OperacionRecuadro
+  | OperacionNodo
+  | OperacionForma
+  | OperacionPluma
+  | OperacionLapiz;
 
 interface EstadoPluma {
   nodos: NodoPluma[];
@@ -366,6 +385,7 @@ const CURSOR_HERRAMIENTA: Readonly<Record<Herramienta, string>> = {
   linea: "crosshair",
   texto: "text",
   pluma: "crosshair",
+  lapiz: "crosshair",
   cuentagotas: "copy",
 };
 
@@ -743,13 +763,16 @@ export function LienzoSvg({
     setAyudas({ guias: { x: guias.x === null ? null : enLocal.x, y: guias.y === null ? null : enLocal.y }, recuadro: null });
   };
 
-  const crear = (etiqueta: string, atributos: Record<string, string>, contenido?: string): void => {
+  /** Crea el elemento y lo selecciona; salvo `seguir`, vuelve a la herramienta de selección. */
+  const crear = (etiqueta: string, atributos: Record<string, string>, contenido?: string, seguir: boolean = false): void => {
     const { texto: nuevo, resultado } = modificarSvg(texto, (raiz: Element): string =>
       crearElemento(raiz, etiqueta, atributos, contenido),
     );
     onCambiar(nuevo);
     onSeleccionar([resultado]);
-    onHerramienta("seleccionar");
+    if (!seguir) {
+      onHerramienta("seleccionar");
+    }
   };
 
   /** Tamaño del dibujo en unidades de usuario (las del viewBox). */
@@ -1026,6 +1049,24 @@ export function LienzoSvg({
       case "pluma":
         pulsarPluma(punto, pantallaRaiz);
         return;
+      case "lapiz": {
+        const inversa: Matriz = invertir(pantallaRaiz);
+        const elemento: Element = document.createElementNS(ESPACIO_SVG, "path");
+        Object.entries(atributosDeEstilo(estiloNuevo, "linea")).forEach(([nombre, valor]: [string, string]) =>
+          elemento.setAttribute(nombre, valor),
+        );
+        raiz.appendChild(elemento);
+        operacionRef.current = {
+          tipo: "lapiz",
+          elemento,
+          puntos: [aplicar(inversa, punto)],
+          inicio: punto,
+          ultimo: punto,
+          inversa,
+          pantalla: pantallaRaiz,
+        };
+        return;
+      }
       case "cuentagotas": {
         const origen: string | null = rutaBajoPuntero(punto);
         const vivo: Element | null = origen === null ? null : elementoVivo(raiz, origen);
@@ -1181,6 +1222,18 @@ export function LienzoSvg({
         Object.entries(atributos).forEach(([nombre, valor]: [string, string]) => operacion.elemento.setAttribute(nombre, valor));
         return;
       }
+      case "lapiz": {
+        if (distancia(punto, operacion.ultimo) < PASO_LAPIZ_PX) {
+          return;
+        }
+        operacion.ultimo = punto;
+        operacion.puntos.push(aplicar(operacion.inversa, punto));
+        operacion.elemento.setAttribute(
+          "d",
+          operacion.puntos.map((p: Punto, indice: number) => `${indice === 0 ? "M" : "L"}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(""),
+        );
+        return;
+      }
       default: {
         const ultimo: NodoPluma | undefined = plumaRef.current.nodos.at(-1);
         if (ultimo && distancia(punto, operacion.inicio) >= DISTANCIA_ARRASTRE) {
@@ -1274,6 +1327,29 @@ export function LienzoSvg({
         }
         return;
       }
+      case "lapiz": {
+        operacion.elemento.remove();
+        const { puntos, pantalla, inversa } = operacion;
+        const primero: Punto | undefined = puntos[0];
+        const ultimo: Punto | undefined = puntos.at(-1);
+        if (!primero || !ultimo || puntos.length < 2) {
+          return;
+        }
+        // Vuelve cerca de donde empezó (en pantalla) y no es un simple garabato corto: se cierra.
+        const cerrado: boolean =
+          puntos.length > 3 && distancia(aplicar(pantalla, primero), aplicar(pantalla, ultimo)) <= RADIO_CIERRE_PLUMA;
+        const tolerancia: number = TOLERANCIA_LAPIZ_PX * Math.hypot(inversa.a, inversa.b);
+        crear(
+          "path",
+          {
+            d: formatearTrazado(trazadoDeLapiz(puntos, tolerancia, cerrado)),
+            ...atributosDeEstilo(estiloNuevo, cerrado ? "cerrada" : "linea"),
+          },
+          undefined,
+          true,
+        );
+        return;
+      }
       default:
         return;
     }
@@ -1290,7 +1366,7 @@ export function LienzoSvg({
       operacion.objetivos.forEach((objetivo: Objetivo) => fijarTransform(objetivo.elemento, objetivo.transform));
     } else if (operacion?.tipo === "nodo") {
       escribirGeometria(operacion.elemento, operacion.comandos);
-    } else if (operacion?.tipo === "forma") {
+    } else if (operacion?.tipo === "forma" || operacion?.tipo === "lapiz") {
       operacion.elemento.remove();
     }
     medir();
