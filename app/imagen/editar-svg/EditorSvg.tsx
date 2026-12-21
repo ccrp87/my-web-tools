@@ -27,6 +27,8 @@ import type { FuenteDisponible } from "../lib/svgTexto";
 import { pasoRejillaInicial } from "../lib/svgAjuste";
 import { aplicarCombinacion, combinarTrazados, etiquetaCombinable, prepararCombinacion } from "../lib/svgBuscatrazos";
 import type { Combinacion, OperacionTrazados } from "../lib/svgBuscatrazos";
+import { crearMascara, puedeEnmascararCon, quitarMascara } from "../lib/svgMascaras";
+import type { TipoMascara } from "../lib/svgMascaras";
 import { desplazamientosAlinear, desplazamientosDistribuir, unirCajas } from "../lib/svgAlineacion";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
 import { extraerColores, reemplazarColor } from "../lib/svgColores";
@@ -62,7 +64,7 @@ import { traslacion } from "../lib/svgMatriz";
 import type { Matriz } from "../lib/svgMatriz";
 import { copiarElementos, pegarEnSvg } from "../lib/svgPortapapeles";
 import type { Pegado } from "../lib/svgPortapapeles";
-import { alternarEnSeleccion, rutaPadre, RUTA_RAIZ, sonHermanas } from "../lib/svgRutas";
+import { alternarEnSeleccion, compararRutas, rutaPadre, RUTA_RAIZ, sonHermanas } from "../lib/svgRutas";
 import { leerSesion } from "../lib/svgSesion";
 import type { SesionSvg } from "../lib/svgSesion";
 import { matrizDeMedida, matrizEnPadre, matrizVolteo } from "../lib/svgTransformacion";
@@ -277,6 +279,16 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
   const puedeCombinar: boolean =
     seleccionValida.length > 1 &&
     capas.filter((capa: Capa) => seleccionValida.includes(capa.ruta)).every((capa: Capa) => etiquetaCombinable(capa.etiqueta));
+  // La forma de un recorte o máscara es el elemento de arriba (el último en orden de dibujo).
+  const etiquetaArriba: string | undefined = capas
+    .filter((capa: Capa) => seleccionValida.includes(capa.ruta))
+    .sort((a: Capa, b: Capa) => compararRutas(a.ruta, b.ruta))
+    .at(-1)?.etiqueta;
+  const enmascarable: boolean = seleccionValida.length > 1 && sonHermanas(seleccionValida) && etiquetaArriba !== undefined;
+  const mascaras: Readonly<Record<TipoMascara, boolean>> = {
+    recorte: enmascarable && puedeEnmascararCon(etiquetaArriba ?? "", "recorte"),
+    mascara: enmascarable && puedeEnmascararCon(etiquetaArriba ?? "", "mascara"),
+  };
 
   const seleccionar = useCallback((rutas: string[]): void => {
     setSeleccion(rutas);
@@ -482,6 +494,16 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     } finally {
       setCombinando(false);
     }
+  };
+
+  const enmascararSeleccion = (tipo: TipoMascara): void => {
+    editarYSeleccionar((raiz: Element): string[] => [crearMascara(raiz, elementosEnRutas(raiz, seleccionValida), tipo)]);
+  };
+
+  const quitarMascaraSeleccion = (): void => {
+    editarYSeleccionar((raiz: Element): string[] =>
+      elementosEnRutas(raiz, seleccionValida).flatMap((elemento: Element): string[] => quitarMascara(raiz, elemento)),
+    );
   };
 
   /** Desagrupa todos los grupos elegidos; los demás elementos siguen seleccionados. */
@@ -824,6 +846,10 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               puedeCombinar={puedeCombinar}
               combinando={combinando}
               onCombinar={(operacion: OperacionTrazados): void => void combinarSeleccion(operacion)}
+              mascaras={mascaras}
+              enmascarado={seleccionValida.length === 1 && estiloSeleccion.enmascarado}
+              onMascara={enmascararSeleccion}
+              onQuitarMascara={quitarMascaraSeleccion}
             />
           </Seccion>
         )}

@@ -52,6 +52,8 @@ export interface EstiloSeleccion {
   texto: string | null;
   editableEnNodos: boolean;
   convertible: boolean;
+  /** Tiene recorte (`clip-path`) o máscara (`mask`). */
+  enmascarado: boolean;
 }
 
 /** Estilo que copia el cuentagotas del elemento de origen (valores calculados, listos para escribir). */

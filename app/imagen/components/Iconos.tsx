@@ -71,7 +71,8 @@ export type NombreIcono =
   | "unirFormas"
   | "restarFormas"
   | "intersecarFormas"
-  | "excluirFormas";
+  | "excluirFormas"
+  | "mascara";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   editarSvg: (
@@ -222,6 +223,7 @@ const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   restarFormas: <path d="M3 3h12v6H9v6H3zM15 15h6v6h-6z" />,
   intersecarFormas: <path d="M9 9h6v6H9zM3 9V3h6M15 21h6v-6" />,
   excluirFormas: <path d="M3 3h12v6H9v6H3zM15 9h6v12H9v-6h6z" />,
+  mascara: <path d="M3 3h18v18H3zM12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10z" />,
   capas: <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" />,
   codigo: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
   flechaDerecha: <path d="m9 18 6-6-6-6" />,

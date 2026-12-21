@@ -5,6 +5,7 @@ import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
 import type { OperacionTrazados } from "../lib/svgBuscatrazos";
+import type { TipoMascara } from "../lib/svgMascaras";
 import type { CampoMedida, EjeVolteo, Medidas } from "../lib/svgTransformacion";
 
 /** Respecto a qué se alinea: la caja de toda la selección o el dibujo entero. */
@@ -27,6 +28,12 @@ interface PanelTransformarProps {
   puedeCombinar: boolean;
   combinando: boolean;
   onCombinar: (operacion: OperacionTrazados) => void;
+  /** Con qué tipos se puede recortar o enmascarar la selección (el de arriba hace de forma). */
+  mascaras: Readonly<Record<TipoMascara, boolean>>;
+  /** El elemento elegido tiene recorte o máscara. */
+  enmascarado: boolean;
+  onMascara: (tipo: TipoMascara) => void;
+  onQuitarMascara: () => void;
 }
 
 const OPERACIONES: readonly { operacion: OperacionTrazados; icono: NombreIcono; nombre: string }[] = [
@@ -112,6 +119,10 @@ export function PanelTransformar({
   puedeCombinar,
   combinando,
   onCombinar,
+  mascaras,
+  enmascarado,
+  onMascara,
+  onQuitarMascara,
 }: PanelTransformarProps): React.JSX.Element {
   const [proporcional, setProporcional] = useState<boolean>(false);
   // Con un solo elemento solo tiene sentido alinearlo con el dibujo.
@@ -233,6 +244,47 @@ export function PanelTransformar({
           Desagrupar
         </button>
       </div>
+
+      {(cantidad > 1 || enmascarado) && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Recorte</span>
+          <div className="flex gap-0.5">
+            {cantidad > 1 ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="Recortar con el de arriba"
+                  title="Recortar con el de arriba (clip-path)"
+                  disabled={!mascaras.recorte}
+                  onClick={(): void => onMascara("recorte")}
+                  className={CLASE_ICONO}
+                >
+                  <Icono nombre="recortar" tamano={15} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Máscara con el de arriba"
+                  title="Máscara con el de arriba (lo claro deja ver, lo oscuro oculta)"
+                  disabled={!mascaras.mascara}
+                  onClick={(): void => onMascara("mascara")}
+                  className={CLASE_ICONO}
+                >
+                  <Icono nombre="mascara" tamano={15} />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onQuitarMascara}
+                title="Quitar el recorte o la máscara (la forma vuelve a ser un elemento)"
+                className="h-7 rounded-md px-2 text-[12px] text-zinc-700 hover:bg-black/[.06] dark:text-zinc-300 dark:hover:bg-white/[.08]"
+              >
+                Quitar recorte
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {cantidad > 1 && (
         <div className="flex items-center justify-between gap-2">
