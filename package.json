@@ -22,6 +22,7 @@
     "heic2any": "^0.0.4",
     "mermaid": "^12.2.0",
     "next": "16.3.2",
+    "paper": "^0.12.18",
     "perfect-freehand": "^1.2.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",

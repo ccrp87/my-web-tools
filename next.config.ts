@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       fs: { browser: browserNodeStub },
       path: { browser: browserNodeStub },
+      // paper.js (buscatrazos del editor SVG) solo se usa en el navegador; en el SSR su parte de Node no se resuelve.
+      "jsdom/lib/jsdom/living/generated/utils": browserNodeStub,
     },
   },
   async redirects() {

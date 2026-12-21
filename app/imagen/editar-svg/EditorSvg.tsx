@@ -25,6 +25,8 @@ import type { ImagenInsertable } from "../lib/svgImagen";
 import { cssIncrustadoGoogle } from "../lib/svgTexto";
 import type { FuenteDisponible } from "../lib/svgTexto";
 import { pasoRejillaInicial } from "../lib/svgAjuste";
+import { aplicarCombinacion, combinarTrazados, etiquetaCombinable, prepararCombinacion } from "../lib/svgBuscatrazos";
+import type { Combinacion, OperacionTrazados } from "../lib/svgBuscatrazos";
 import { desplazamientosAlinear, desplazamientosDistribuir, unirCajas } from "../lib/svgAlineacion";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
 import { extraerColores, reemplazarColor } from "../lib/svgColores";
@@ -224,6 +226,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
   const [estiloPropio, setEstiloPropio] = useState<EstiloNuevo | null>(null);
   const [opcionesForma, setOpcionesForma] = useState<OpcionesForma>(OPCIONES_FORMA_INICIALES);
   const [cargandoFuente, setCargandoFuente] = useState<string | null>(null);
+  const [combinando, setCombinando] = useState<boolean>(false);
   /** Texto más reciente, para las operaciones que terminan tras una espera (fuentes, imágenes). */
   const textoRef = useRef<string>(texto);
   useEffect(() => {
@@ -271,6 +274,9 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
         }
       : null;
   const hayGrupo: boolean = capas.some((capa: Capa) => seleccionValida.includes(capa.ruta) && capa.etiqueta === "g");
+  const puedeCombinar: boolean =
+    seleccionValida.length > 1 &&
+    capas.filter((capa: Capa) => seleccionValida.includes(capa.ruta)).every((capa: Capa) => etiquetaCombinable(capa.etiqueta));
 
   const seleccionar = useCallback((rutas: string[]): void => {
     setSeleccion(rutas);
@@ -449,6 +455,33 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
       return;
     }
     editarYSeleccionar((raiz: Element): string[] => [agrupar(raiz, elementosEnRutas(raiz, seleccionValida))]);
+  };
+
+  /** Combina las formas elegidas en un trazado (paper.js se carga la primera vez). */
+  const combinarSeleccion = async (operacion: OperacionTrazados): Promise<void> => {
+    const base: string = textoRef.current;
+    const rutas: string[] = seleccionValida;
+    setCombinando(true);
+    try {
+      const { resultado: combinacion } = modificarSvg(base, (raiz: Element): Combinacion =>
+        prepararCombinacion(raiz, elementosEnRutas(raiz, rutas), operacion),
+      );
+      const d: string = await combinarTrazados(combinacion, operacion);
+      if (textoRef.current !== base) {
+        setAviso({ tipo: "info", texto: "El dibujo cambió mientras se combinaba; vuelve a intentarlo." });
+        return;
+      }
+      const ruta: string | null = editarActual((raiz: Element): string =>
+        aplicarCombinacion(raiz, elementosEnRutas(raiz, rutas), operacion, d),
+      );
+      if (ruta !== null) {
+        seleccionar([ruta]);
+      }
+    } catch (error: unknown) {
+      informarError(error);
+    } finally {
+      setCombinando(false);
+    }
   };
 
   /** Desagrupa todos los grupos elegidos; los demás elementos siguen seleccionados. */
@@ -788,6 +821,9 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               onDistribuir={distribuir}
               onAgrupar={agruparSeleccion}
               onDesagrupar={desagruparSeleccion}
+              puedeCombinar={puedeCombinar}
+              combinando={combinando}
+              onCombinar={(operacion: OperacionTrazados): void => void combinarSeleccion(operacion)}
             />
           </Seccion>
         )}
