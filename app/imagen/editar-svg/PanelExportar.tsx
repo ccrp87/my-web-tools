@@ -52,7 +52,7 @@ export function PanelExportar({ tamano, exportando, onExportar }: PanelExportarP
         type="button"
         disabled={exportando}
         onClick={(): void => onExportar(formato, destino)}
-        className="flex h-12 items-center justify-center gap-2 rounded-xl bg-foreground text-[15px] font-semibold text-background transition-colors hover:bg-[#383838] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#ccc]"
+        className="flex h-8 items-center justify-center gap-2 rounded-md bg-foreground text-[12px] font-semibold text-background transition-colors hover:bg-[#383838] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#ccc]"
       >
         <Icono nombre="descargar" tamano={18} />
         {exportando ? "Generando..." : "Descargar"}

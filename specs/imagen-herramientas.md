@@ -120,9 +120,15 @@ en ZIP. Cambiar un ajuste descarta los resultados anteriores.
 ## Editar SVG (/imagen/editar-svg)
 Editor de SVG en el navegador. El texto del SVG es la única fuente de verdad:
 cada acción del lienzo o de los paneles lo reescribe y queda en el historial.
-Ocupa toda la pantalla, sin migas ni encabezado: arriba solo una barra con
-volver al catálogo, el nombre editable, el menú «Archivo», el estado del
-guardado y deshacer/rehacer.
+Ocupa toda la pantalla, sin migas ni encabezado, con disposición de app de
+diseño: arriba una barra con volver al catálogo, el menú «Archivo», el nombre
+editable, el estado del guardado, deshacer/rehacer y el selector de tema
+compacto (el flotante global se oculta); a la izquierda la barra vertical de
+herramientas y el panel de capas; en el centro el lienzo con barra de estado
+(coordenadas, guías, rejilla y zoom); a la derecha el panel de propiedades con
+pestañas «Diseño», «Documento» (tamaño, colores, limpiar, exportar) y
+«Código». En pantallas estrechas los paneles se apilan y la página se
+desplaza.
 1. Entrada: al entrar sin documento se abre una ventana de inicio con lienzo
    en blanco (ancho × alto, 800 × 600 por defecto), abrir un `.svg` del equipo,
    abrir de Google Drive, pegar código o un ejemplo. «Archivo › Nuevo o
@@ -133,25 +139,45 @@ guardado y deshacer/rehacer.
    `<object>`, `<embed>`, `<link>`, `<base>`, eventos `on*`, enlaces
    `javascript:`, animaciones que cambien `href` ni `href` en `<a>`. Si el
    archivo los contiene se avisa; el archivo no se modifica hasta «Limpiar».
-3. Código: panel plegable sincronizado; si el XML no es válido se muestra el
+3. Código: pestaña sincronizada; si el XML no es válido se muestra el
    error y se bloquean las demás acciones.
 4. Selección (herramienta Seleccionar, V): clic elige el elemento de primer
    nivel; doble clic entra en el grupo (o pasa a editar nodos); Ctrl/Cmd+clic
-   elige el elemento más profundo. Los elementos bloqueados no se eligen en
-   el lienzo.
+   elige el elemento más profundo. Mayús+clic (en el lienzo o en las capas)
+   añade o quita de la selección; arrastrar en vacío dibuja un recuadro que
+   elige lo que toca (Mayús: suma). Ctrl+A elige todo el nivel actual
+   (sin bloqueados ni ocultos); Esc deselecciona. Los elementos bloqueados no
+   se eligen en el lienzo.
 5. Transformar: arrastrar mueve; las 8 manijas escalan desde la esquina o lado
    opuesto (Mayús: proporcional); la manija superior gira alrededor del centro
-   (Mayús: de 15 en 15°). Las flechas mueven 1 unidad (Mayús: 10). El cambio se
-   guarda en el atributo `transform` (`translate(...)` o `matrix(...)`).
+   (Mayús: de 15 en 15°). Con varios elementos se transforma su caja común.
+   Las flechas mueven 1 unidad (Mayús: 10). El cambio se guarda en el atributo
+   `transform` (`translate(...)` o `matrix(...)`). Campos X, Y, W, H y giro
+   (Intro o al salir; candado para mantener proporción) y voltear en
+   horizontal o vertical (Mayús+H, Mayús+V).
+   - Ajuste magnético (activado por defecto, Alt lo anula al arrastrar):
+     bordes y centros se pegan a los del dibujo y a los de otros elementos,
+     con guías rosas. Rejilla opcional (paso automático o elegido) a la que
+     también se ajusta. Al mover, Mayús bloquea el eje.
+   - Alinear (izquierda, centro, derecha, arriba, medio, abajo) respecto a la
+     selección o al lienzo (con un solo elemento, siempre al lienzo) y
+     repartir en horizontal o vertical (3 o más).
+   - Agrupar (Ctrl+G, elementos del mismo nivel) y desagrupar (Ctrl+Mayús+G):
+     el `transform` del grupo pasa a los hijos.
+   - Portapapeles: Ctrl+C/Ctrl+X copian el código SVG de la selección (con los
+     `<defs>` que usa); Ctrl+V pega elementos o un SVG completo (de este u otro
+     lienzo, o de otra app) con ids nuevos, desplazado en cada pegado.
 6. Panel de selección: relleno y trazo (color o «sin»), grosor, opacidad; en
    `<text>`, tamaño, familia y contenido. Si el SVG usa `<style>` o la
    propiedad ya estaba en `style`, se escribe en `style`; si no, como atributo.
-   Duplicar (Ctrl+D, sin repetir ids) y eliminar (Supr).
+   Duplicar (Ctrl+D, sin repetir ids) y eliminar (Supr), también con varios.
 7. Capas: árbol de elementos (lo de arriba primero) para elegir, ocultar
    (`display="none"`), bloquear (`data-bloqueado`, que «Limpiar» quita) y
    subir o bajar en el orden de dibujo. Cada capa admite un alias (doble clic
    en el nombre o el lápiz): se guarda en `data-alias` (máx. 60 caracteres,
-   «Limpiar» lo conserva), se muestra en lugar del id y vacío lo quita.
+   «Limpiar» lo conserva), se muestra en lugar del id y vacío lo quita. Los
+   grupos se pliegan y despliegan; las acciones salvo visibilidad aparecen al
+   pasar por encima.
 8. Dibujar: rectángulo (R), elipse (E), línea (L) arrastrando (Mayús: cuadrado,
    círculo o múltiplos de 45°); texto (T) con un clic; pluma (P): clic añade
    un nodo recto, arrastrar crea una curva, clic en el primer nodo cierra,

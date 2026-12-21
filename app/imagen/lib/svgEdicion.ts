@@ -1,9 +1,9 @@
 import { leerSvg } from "./svgDocumento";
 import { fijarPropiedadEstilo, leerPropiedadEstilo } from "./svgEstilo";
 import { esAtributoEvento, esEnlaceScript, numeroCorto } from "./svgLimpieza";
-import { formatearTransform, parsearTransform } from "./svgMatriz";
+import { formatearTransform, multiplicar, parsearTransform } from "./svgMatriz";
 import type { Matriz, Punto } from "./svgMatriz";
-import { partesRuta, RUTA_RAIZ, unirRuta } from "./svgRutas";
+import { compararRutas, partesRuta, RUTA_RAIZ, unirRuta } from "./svgRutas";
 import {
   anclasDeTrazado,
   formatearPuntos,
@@ -86,6 +86,8 @@ export interface Capa {
   profundidad: number;
   oculta: boolean;
   bloqueada: boolean;
+  /** Grupo (u otro contenedor) con capas dentro: se puede plegar en la lista. */
+  contenedor: boolean;
 }
 
 export type DireccionCapa = "subir" | "bajar";
@@ -214,6 +216,7 @@ export function listarCapas(raiz: Element): Capa[] {
         profundidad,
         oculta: estaOculta(elemento),
         bloqueada: elemento.getAttribute(ATRIBUTO_BLOQUEO) === "true",
+        contenedor: CONTENEDORES.has(elemento.localName) && hijos(elemento).some(esGrafico),
       });
       if (CONTENEDORES.has(elemento.localName)) {
         recorrer(elemento, ruta, profundidad + 1);
@@ -280,6 +283,87 @@ export function duplicar(raiz: Element, elemento: Element): string {
   [copia, ...Array.from(copia.querySelectorAll("[id]"))].forEach((nodo: Element) => nodo.removeAttribute("id"));
   elemento.after(copia);
   return rutaDe(raiz, copia);
+}
+
+/** Elementos de las rutas en el orden del documento (las rutas que no existen se ignoran). */
+export function elementosEnRutas(raiz: Element, rutas: readonly string[]): Element[] {
+  return [...rutas]
+    .sort(compararRutas)
+    .map((ruta: string) => elementoEnRuta(raiz, ruta))
+    .filter((elemento: Element | null): elemento is Element => elemento !== null);
+}
+
+/** Duplica varios elementos (cada copia encima de su original) y devuelve las rutas de las copias. */
+export function duplicarVarios(raiz: Element, elementos: readonly Element[]): string[] {
+  const copias: Element[] = elementos.map((elemento: Element) => {
+    const copia: Element = elemento.cloneNode(true) as Element;
+    [copia, ...Array.from(copia.querySelectorAll("[id]"))].forEach((nodo: Element) => nodo.removeAttribute("id"));
+    elemento.after(copia);
+    return copia;
+  });
+  return copias.map((copia: Element) => rutaDe(raiz, copia));
+}
+
+/**
+ * Mete los elementos (hermanos) en un `<g>` nuevo, en el sitio del que se dibuja más
+ * arriba, y devuelve la ruta del grupo.
+ */
+export function agrupar(raiz: Element, elementos: readonly Element[]): string {
+  const padre: Element | null = elementos[0]?.parentElement ?? null;
+  if (!padre || elementos.some((elemento: Element) => elemento.parentElement !== padre)) {
+    throw new Error("Solo se pueden agrupar elementos del mismo nivel.");
+  }
+  const ordenados: Element[] = hijos(padre).filter((hijo: Element) => elementos.includes(hijo));
+  const grupo: Element = raiz.ownerDocument.createElementNS(ESPACIO_SVG, "g");
+  ordenados[ordenados.length - 1].after(grupo);
+  ordenados.forEach((elemento: Element) => grupo.appendChild(elemento));
+  return rutaDe(raiz, grupo);
+}
+
+/** Atributos de un grupo que no se pueden repartir entre sus hijos sin cambiar el dibujo. */
+const ATRIBUTOS_SIN_DESAGRUPAR: readonly string[] = ["clip-path", "mask", "filter"];
+
+/** Elementos de un grupo que no tienen sentido fuera de él. */
+const DESCRIPTIVOS: ReadonlySet<string> = new Set<string>(["title", "desc", "metadata"]);
+
+function valorPropiedad(elemento: Element, propiedad: string): string | null {
+  return leerPropiedadEstilo(elemento.getAttribute("style"), propiedad) ?? elemento.getAttribute(propiedad);
+}
+
+/**
+ * Saca los hijos del grupo a su sitio, pasándoles el `transform`, la opacidad y las
+ * propiedades heredables del grupo, y devuelve las rutas de los hijos gráficos.
+ * Un elemento que no es un `<g>` se deja como está.
+ */
+export function desagrupar(raiz: Element, grupo: Element): string[] {
+  if (grupo.localName !== "g") {
+    return [rutaDe(raiz, grupo)];
+  }
+  if (ATRIBUTOS_SIN_DESAGRUPAR.some((atributo: string) => valorPropiedad(grupo, atributo) !== null)) {
+    throw new Error("No se puede desagrupar un grupo con recorte, máscara o filtro.");
+  }
+  const transform: Matriz = leerTransform(grupo);
+  const opacidad: number = Number(valorPropiedad(grupo, "opacity") ?? "1");
+  const heredadas: [string, string][] = [...PROPIEDADES_HEREDABLES]
+    .map((propiedad: string): [string, string | null] => [propiedad, valorPropiedad(grupo, propiedad)])
+    .filter((par: [string, string | null]): par is [string, string] => par[1] !== null);
+  const contenido: Element[] = hijos(grupo).filter((hijo: Element) => !DESCRIPTIVOS.has(hijo.localName));
+  const graficos: Element[] = contenido.filter(esGrafico);
+  for (const hijo of graficos) {
+    fijarTransform(hijo, multiplicar(transform, leerTransform(hijo)));
+    for (const [propiedad, valor] of heredadas) {
+      if (valorPropiedad(hijo, propiedad) === null) {
+        hijo.setAttribute(propiedad, valor);
+      }
+    }
+    if (Number.isFinite(opacidad) && opacidad < 1) {
+      const propia: number = Number(valorPropiedad(hijo, "opacity") ?? "1");
+      escribirEstilo(hijo, "opacity", null);
+      hijo.setAttribute("opacity", numeroCorto((Number.isFinite(propia) ? propia : 1) * opacidad, 3));
+    }
+  }
+  grupo.replaceWith(...contenido);
+  return graficos.map((hijo: Element) => rutaDe(raiz, hijo));
 }
 
 /** Añade un elemento al final de la raíz (encima de todo) y devuelve su ruta. */

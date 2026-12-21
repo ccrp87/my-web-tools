@@ -50,3 +50,38 @@ export function rutaAlPulsar(profunda: string, seleccion: string | null): string
 export function rutaAlEntrar(profunda: string, seleccion: string | null): string | null {
   return seleccion !== null && contiene(seleccion, profunda) ? hijoHacia(seleccion, profunda) : null;
 }
+
+/** Orden del documento: compara índice a índice (un ancestro va antes que sus descendientes). */
+export function compararRutas(a: string, b: string): number {
+  const partesA: number[] = partesRuta(a);
+  const partesB: number[] = partesRuta(b);
+  for (let indice: number = 0; indice < Math.min(partesA.length, partesB.length); indice += 1) {
+    if (partesA[indice] !== partesB[indice]) {
+      return partesA[indice] - partesB[indice];
+    }
+  }
+  return partesA.length - partesB.length;
+}
+
+/** Quita repetidos y elementos que ya están dentro de otro seleccionado (se queda el de fuera). */
+export function normalizarSeleccion(rutas: readonly string[]): string[] {
+  const unicas: string[] = [...new Set<string>(rutas)];
+  return unicas.filter((ruta: string) => !unicas.some((otra: string) => contiene(otra, ruta)));
+}
+
+/**
+ * Mayús+clic: añade la ruta a la selección o la quita si ya estaba. Si había seleccionado
+ * un ancestro o un descendiente suyo, lo sustituye (no se seleccionan anidados).
+ */
+export function alternarEnSeleccion(seleccion: readonly string[], ruta: string): string[] {
+  if (seleccion.includes(ruta)) {
+    return seleccion.filter((otra: string) => otra !== ruta);
+  }
+  return [...seleccion.filter((otra: string) => !contiene(otra, ruta) && !contiene(ruta, otra)), ruta];
+}
+
+/** `true` si todas las rutas cuelgan del mismo padre. */
+export function sonHermanas(rutas: readonly string[]): boolean {
+  const padres: Set<string | null> = new Set<string | null>(rutas.map(rutaPadre));
+  return rutas.length > 0 && padres.size === 1 && !padres.has(null);
+}

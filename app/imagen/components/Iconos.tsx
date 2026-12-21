@@ -45,7 +45,23 @@ export type NombreIcono =
   | "nube"
   | "carpeta"
   | "archivo"
-  | "lapiz";
+  | "lapiz"
+  | "iman"
+  | "cuadricula"
+  | "alinearIzquierda"
+  | "alinearCentroH"
+  | "alinearDerecha"
+  | "alinearArriba"
+  | "alinearCentroV"
+  | "alinearAbajo"
+  | "distribuirH"
+  | "distribuirV"
+  | "agrupar"
+  | "desagrupar"
+  | "capas"
+  | "codigo"
+  | "flechaDerecha"
+  | "ajustes";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   editarSvg: (
@@ -168,6 +184,22 @@ const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   mas: <path d="M12 5v14M5 12h14" />,
   voltearH: <path d="M12 3v18M8 7 3 12l5 5V7zM16 7l5 5-5 5V7z" />,
   voltearV: <path d="M3 12h18M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z" />,
+  iman: <path d="M6 15V7a6 6 0 0 1 12 0v8M6 15a6 6 0 0 0 12 0M6 11h4M14 11h4" />,
+  cuadricula: <path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18" />,
+  alinearIzquierda: <path d="M4 2v20M8 6h12v4H8zM8 14h7v4H8z" />,
+  alinearCentroH: <path d="M12 2v20M6 6h12v4H6zM8.5 14h7v4h-7z" />,
+  alinearDerecha: <path d="M20 2v20M4 6h12v4H4zM9 14h7v4H9z" />,
+  alinearArriba: <path d="M2 4h20M6 8h4v12H6zM14 8h4v7h-4z" />,
+  alinearCentroV: <path d="M2 12h20M6 6h4v12H6zM14 8.5h4v7h-4z" />,
+  alinearAbajo: <path d="M2 20h20M6 4h4v12H6zM14 9h4v7h-4z" />,
+  distribuirH: <path d="M3 3v18M21 3v18M9 7h6v10H9z" />,
+  distribuirV: <path d="M3 3h18M3 21h18M7 9h10v6H7z" />,
+  agrupar: <path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 7h6v6H7zM11 11h6v6h-6z" />,
+  desagrupar: <path d="M4 4h7v7H4zM13 13h7v7h-7z" />,
+  capas: <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" />,
+  codigo: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
+  flechaDerecha: <path d="m9 18 6-6-6-6" />,
+  ajustes: <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />,
   imagen: (
     <>
       <rect x="3" y="3" width="18" height="18" rx="2" />
