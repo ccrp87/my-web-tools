@@ -20,6 +20,12 @@ interface GoogleTokenResponse {
   error?: string;
 }
 
+/** Campo aparte para no cambiar la forma de `Window.google` declarada en el global. */
+interface GoogleTokenCaducidad {
+  /** Segundos de validez del token (Google suele dar 3599). */
+  expires_in?: number | string;
+}
+
 interface GoogleTokenClient {
   requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
 }
@@ -111,7 +117,66 @@ export function getGooglePickerApiKey(): string {
   return apiKey;
 }
 
-let cachedAccessToken: string | null = null;
+/** Token con su caducidad (ms desde epoch). */
+interface TokenGuardado {
+  token: string;
+  caduca: number;
+}
+
+/** En `sessionStorage`: sobrevive a recargar la pestaña y se borra al cerrarla. */
+const CLAVE_TOKEN: string = "google-drive-token";
+const VIGENCIA_POR_DEFECTO_S: number = 3600;
+/** Se da por caducado un poco antes para no lanzar peticiones que fallen por 401. */
+const MARGEN_CADUCIDAD_MS: number = 60_000;
+
+let cachedToken: TokenGuardado | null = null;
+let tokenLeidoDeSesion: boolean = false;
+
+function esTokenGuardado(valor: unknown): valor is TokenGuardado {
+  const candidato = valor as Partial<TokenGuardado> | null;
+  return typeof candidato?.token === "string" && typeof candidato.caduca === "number";
+}
+
+function leerTokenDeSesion(): TokenGuardado | null {
+  try {
+    const crudo: string | null = window.sessionStorage.getItem(CLAVE_TOKEN);
+    const valor: unknown = crudo ? JSON.parse(crudo) : null;
+    return esTokenGuardado(valor) ? valor : null;
+  } catch {
+    return null;
+  }
+}
+
+function escribirTokenEnSesion(guardado: TokenGuardado | null): void {
+  try {
+    if (guardado) {
+      window.sessionStorage.setItem(CLAVE_TOKEN, JSON.stringify(guardado));
+    } else {
+      window.sessionStorage.removeItem(CLAVE_TOKEN);
+    }
+  } catch {
+    // Sin almacenamiento (modo privado, bloqueado): el token queda solo en memoria.
+  }
+}
+
+/** Token aún válido: de memoria o, tras recargar la página, de la sesión de la pestaña. */
+function tokenVigente(): string | null {
+  if (!cachedToken && !tokenLeidoDeSesion && typeof window !== "undefined") {
+    tokenLeidoDeSesion = true;
+    cachedToken = leerTokenDeSesion();
+  }
+  if (cachedToken && cachedToken.caduca - MARGEN_CADUCIDAD_MS > Date.now()) {
+    return cachedToken.token;
+  }
+  return null;
+}
+
+function guardarToken(token: string, expiraEn: number | string | undefined): void {
+  const segundos: number = Number(expiraEn);
+  const vigencia: number = Number.isFinite(segundos) && segundos > 0 ? segundos : VIGENCIA_POR_DEFECTO_S;
+  cachedToken = { token, caduca: Date.now() + vigencia * 1000 };
+  escribirTokenEnSesion(cachedToken);
+}
 
 /** Se avisa cada vez que Google concede un token nuevo (p. ej. para saber qué cuenta es). */
 type TokenGrantedListener = (accessToken: string) => Promise<void>;
@@ -157,11 +222,13 @@ const CANCELLATION_RESPONSE_ERRORS: ReadonlySet<string> = new Set<string>(["acce
 
 /**
  * Pide un token de acceso de Google con el scope `drive.file`. Reutiliza el
- * token de la sesión del navegador mientras sea válido; si una llamada a la
- * API falla por 401, el código debe limpiar `cachedAccessToken` y reintentar.
+ * token de la pestaña (también tras recargarla) hasta que caduca; si una
+ * llamada a la API falla por 401, hay que llamar a
+ * `clearGoogleDriveAccessToken` y reintentar.
  */
 export async function getGoogleDriveAccessToken(options: GoogleDriveTokenOptions = {}): Promise<string> {
-  if (cachedAccessToken && !options.selectAccount) return cachedAccessToken;
+  const vigente: string | null = tokenVigente();
+  if (vigente && !options.selectAccount) return vigente;
 
   await ensureGoogleIdentityLoaded();
   const clientId = getGoogleOAuthClientId();
@@ -179,7 +246,7 @@ export async function getGoogleDriveAccessToken(options: GoogleDriveTokenOptions
           reject(new Error("No se pudo autorizar el acceso a Google Drive."));
           return;
         }
-        cachedAccessToken = response.access_token;
+        guardarToken(response.access_token, (response as GoogleTokenCaducidad).expires_in);
         resolve(response.access_token);
       },
       error_callback: (error) => {
@@ -200,13 +267,15 @@ export async function getGoogleDriveAccessToken(options: GoogleDriveTokenOptions
   return accessToken;
 }
 
-/** Token ya concedido en esta sesión, sin abrir ninguna ventana (para sincronizar en segundo plano). */
+/** Token ya concedido y sin caducar, sin abrir ninguna ventana (para sincronizar en segundo plano). */
 export function peekGoogleDriveAccessToken(): string | null {
-  return cachedAccessToken;
+  return tokenVigente();
 }
 
 export function clearGoogleDriveAccessToken(): void {
-  cachedAccessToken = null;
+  cachedToken = null;
+  tokenLeidoDeSesion = true;
+  escribirTokenEnSesion(null);
 }
 
 /** Error de la API de Drive con su código HTTP (401 = token caducado). */

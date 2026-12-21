@@ -249,8 +249,11 @@ desplaza.
 16. Google Drive (scope `drive.file`, como la pizarra): «Guardar en Google
     Drive…» pide la carpeta (última usada, una existente o una nueva) y crea
     `<nombre>.svg`; desde entonces cada cambio (y renombrar) se sube solo al
-    mismo archivo, con estado «pendiente / subiendo / al día / error». Si el
-    permiso caducó (p. ej. tras F5) aparece «Drive: reconectar». «Abrir de
+    mismo archivo, con estado «pendiente / subiendo / al día / error». El
+    permiso de Google se guarda en la pestaña (`sessionStorage`) hasta que
+    caduca (~1 h), así que recargar (F5) no lo pierde. Al caducar aparece
+    «Drive: reconectar» y el siguiente clic o tecla en la página lo renueva
+    (Google exige un gesto del usuario para abrir su ventana). «Abrir de
     Google Drive…» elige un SVG con el selector de Google y queda vinculado.
     Si el archivo se borró en Drive, el documento sigue solo en el navegador.
 17. «Cerrar lienzo» borra la copia del navegador (el archivo de Drive no se

@@ -81,6 +81,8 @@ export function usePersistenciaSvg(
 
   /** Sesión a guardar con el estado actual (la usan el guardado diferido y el de salida). */
   const sesionRef = useRef<SesionSvg | null>(null);
+  /** Evita dos sincronizaciones a la vez (p. ej. el gesto que reconecta y el botón "reconectar"). */
+  const enCursoRef = useRef<boolean>(false);
   useEffect(() => {
     sesionRef.current = abierto
         ? { nombre, texto, idDrive, pendienteDrive: sucioDrive, actualizado: Date.now() }
@@ -122,10 +124,11 @@ export function usePersistenciaSvg(
 
   const sincronizar = useCallback(
     async (interactivo: boolean): Promise<void> => {
-      if (!idDrive) {
+      if (!idDrive || enCursoRef.current) {
         return;
       }
       const clave: string = claveDe(nombre, texto);
+      enCursoRef.current = true;
       setSincronizando(true);
       try {
         const resultado: ResultadoSincronizacion = await sincronizarSvgEnDrive(idDrive, nombre, texto, interactivo);
@@ -148,11 +151,31 @@ export function usePersistenciaSvg(
         console.error("[imagen/editar-svg] no se pudo sincronizar con Google Drive", error);
         setClaveError(clave);
       } finally {
+        enCursoRef.current = false;
         setSincronizando(false);
       }
     },
     [idDrive, nombre, texto, onError],
   );
+
+  // Token caducado: se renueva con el siguiente clic o tecla (Google exige un gesto del usuario para abrir su ventana).
+  const reconectando: boolean = Boolean(idDrive) && sucioDrive && necesitaAuth && !sincronizando;
+  useEffect(() => {
+    if (!reconectando) {
+      return;
+    }
+    const quitar = (): void => {
+      window.removeEventListener("pointerdown", alInteractuar, true);
+      window.removeEventListener("keydown", alInteractuar, true);
+    };
+    const alInteractuar = (): void => {
+      quitar();
+      void sincronizar(true);
+    };
+    window.addEventListener("pointerdown", alInteractuar, true);
+    window.addEventListener("keydown", alInteractuar, true);
+    return quitar;
+  }, [reconectando, sincronizar]);
 
   // Trabajo en línea: cada cambio se sube al archivo de Drive vinculado.
   useEffect(() => {
