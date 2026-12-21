@@ -217,7 +217,10 @@ desplaza.
    estrella derechos, con un vértice arriba); el número de lados (3–64) o
    de puntas se elige en la barra; texto (T) con un clic; pluma (P): clic añade
    un nodo recto, arrastrar crea una curva, clic en el primer nodo cierra,
-   doble clic o Intro termina y Esc cancela. Lo nuevo usa el relleno, trazo y
+   doble clic o Intro termina y Esc cancela; lápiz (N): dibujo a mano alzada
+   que se simplifica y suaviza en curvas; si termina cerca de donde empezó se
+   cierra con relleno, y la herramienta sigue activa para el siguiente trazo.
+   Lo nuevo usa el relleno, trazo y
    grosor de la barra (las líneas solo trazo, el texto solo relleno), se añade
    al final del SVG y queda seleccionado.
 9. Nodos (A) en `<path>`, `<line>`, `<polyline>` y `<polygon>`: arrastrar nodos

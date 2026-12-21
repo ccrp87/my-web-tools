@@ -14,6 +14,7 @@ export type Herramienta =
   | "linea"
   | "texto"
   | "pluma"
+  | "lapiz"
   | "cuentagotas";
 
 export interface FuenteSeleccion {
