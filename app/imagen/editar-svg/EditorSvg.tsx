@@ -1,16 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { Icono } from "../components/Iconos";
-import { ZonaArchivos } from "../components/ZonaArchivos";
 import { construirNombreConExtension, extensionDeTipo, formatFileSize, porcentajeAhorro } from "../lib/archivos";
 import { descargarBlob } from "../lib/lienzo";
 import type { Tamano } from "../lib/recorte";
-import { esSvg, TIPO_SVG } from "../lib/svg";
+import { TIPO_SVG } from "../lib/svg";
 import { extraerColores, reemplazarColor } from "../lib/svgColores";
 import type { ColorSvg } from "../lib/svgColores";
-import { exportarRaster, fijarTamanoSvg, formatearSvg, limpiarSvg, SVG_EN_BLANCO } from "../lib/svgEditor";
+import { exportarRaster, fijarTamanoSvg, formatearSvg, limpiarSvg } from "../lib/svgEditor";
 import type { OpcionesLimpieza } from "../lib/svgEditor";
 import {
   alternarBloqueo,
@@ -33,10 +31,14 @@ import type { Capa, DireccionCapa } from "../lib/svgEdicion";
 import { grosorInicial } from "../lib/svgFormas";
 import type { EstiloNuevo } from "../lib/svgFormas";
 import { bytesDeTexto } from "../lib/svgLimpieza";
+import { leerSesion } from "../lib/svgSesion";
+import type { SesionSvg } from "../lib/svgSesion";
 import { desplazarTransform } from "../lib/svgManipulacion";
 import { convertirSegmento, dividirSegmento, eliminarNodo, puedeDividir } from "../lib/svgTrazado";
 import type { Comando, RefNodo } from "../lib/svgTrazado";
+import { BarraArchivo } from "./BarraArchivo";
 import { BarraHerramientas, COLOR_INICIAL_RELLENO, HERRAMIENTAS } from "./BarraHerramientas";
+import { DialogoConfirmar, DialogoInicio } from "./DialogosEditor";
 import { LienzoSvg } from "./LienzoSvg";
 import { PanelCapas } from "./PanelCapas";
 import { PanelSeleccion } from "./PanelSeleccion";
@@ -48,6 +50,8 @@ import { PanelLimpiar } from "./PanelLimpiar";
 import { PanelTamano } from "./PanelTamano";
 import type { EstiloSeleccion, Herramienta } from "./tipos";
 import { useDocumentoSvg } from "./useDocumentoSvg";
+import { usePersistenciaSvg } from "./usePersistenciaSvg";
+import type { PersistenciaSvg } from "./usePersistenciaSvg";
 
 /** Desplazamiento con las flechas (con Mayús, 10 veces más). */
 const PASO_TECLADO: number = 1;
@@ -63,18 +67,11 @@ const DESPLAZAMIENTOS: Readonly<Record<string, [number, number]>> = {
 /** Calidad de WEBP/JPG al exportar (PNG no la usa). */
 const CALIDAD_EXPORTACION: number = 0.92;
 const SUFIJO_SALIDA: string = "_editado";
-const NOMBRE_NUEVO: string = "dibujo.svg";
 
 interface Aviso {
   tipo: "info" | "error";
   texto: string;
 }
-
-const CLASE_BOTON_ICONO: string =
-  "flex h-10 w-10 items-center justify-center rounded-lg border border-black/[.1] text-zinc-700 hover:bg-black/[.04] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.15] dark:text-zinc-300 dark:hover:bg-white/[.06]";
-
-const CLASE_BOTON_SECUNDARIO: string =
-  "h-11 rounded-xl border border-black/[.1] px-4 text-sm font-medium text-black hover:bg-black/[.04] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[.15] dark:text-zinc-50 dark:hover:bg-white/[.06]";
 
 function esCampoDeTexto(objetivo: EventTarget | null): boolean {
   return (
@@ -126,72 +123,35 @@ function AvisoEditor({ aviso }: { aviso: Aviso }): React.JSX.Element {
   return <p className={`rounded-lg px-4 py-3 text-sm ${clases}`}>{aviso.texto}</p>;
 }
 
-/** Pantalla inicial: abrir un archivo, pegar código o empezar con un ejemplo. */
-function InicioEditor({ onAbrir }: { onAbrir: (texto: string, nombre: string) => void }): React.JSX.Element {
-  const [codigo, setCodigo] = useState<string>("");
-  const [aviso, setAviso] = useState<string | null>(null);
-
-  const alRecibir = useCallback(
-    (aceptados: File[], rechazados: number): void => {
-      const archivo: File | undefined = aceptados[0];
-      if (!archivo) {
-        setAviso(rechazados > 0 ? "Solo se pueden abrir archivos SVG." : null);
-        return;
-      }
-      void archivo.text().then((texto: string) => onAbrir(texto, archivo.name));
-    },
-    [onAbrir],
-  );
-
-  return (
-    <div className="flex w-full flex-col gap-4">
-      <ZonaArchivos
-        onArchivos={alRecibir}
-        titulo="Arrastra tu SVG aquí o haz clic para elegirlo"
-        accept={`${TIPO_SVG},.svg`}
-        esAceptado={esSvg}
-        descripcionFormatos="SVG"
-        multiple={false}
-      />
-      {aviso && (
-        <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-          {aviso}
-        </p>
-      )}
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-black/[.08] bg-background p-5 dark:border-white/[.145]">
-        <label htmlFor="codigo-inicial" className="text-sm font-medium text-black dark:text-zinc-50">
-          O pega el código SVG
-        </label>
-        <textarea
-          id="codigo-inicial"
-          value={codigo}
-          onChange={(evento): void => setCodigo(evento.target.value)}
-          placeholder='<svg xmlns="http://www.w3.org/2000/svg" ...>'
-          spellCheck={false}
-          className="h-40 w-full resize-y rounded-lg border border-black/[.1] bg-zinc-50 p-3 font-mono text-[13px] text-black dark:border-white/[.15] dark:bg-zinc-950 dark:text-zinc-50"
-        />
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={codigo.trim() === ""}
-            onClick={(): void => onAbrir(codigo, NOMBRE_NUEVO)}
-            className={CLASE_BOTON_SECUNDARIO}
-          >
-            Editar este código
-          </button>
-          <button type="button" onClick={(): void => onAbrir(SVG_EN_BLANCO, NOMBRE_NUEVO)} className={CLASE_BOTON_SECUNDARIO}>
-            Empezar con un ejemplo
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+interface EditorSvgProps {
+  /** Enlace de vuelta al catálogo de imagen, como se ve en el host actual. */
+  urlVolver: string;
 }
 
-export function EditorSvg(): React.JSX.Element {
-  const documento = useDocumentoSvg();
+const suscribirNada = (): (() => void) => (): void => undefined;
+
+/**
+ * El editor depende de lo guardado en el navegador (sesión tras F5), así que
+ * solo se monta en el cliente; en el servidor queda un hueco vacío.
+ */
+export function EditorSvg({ urlVolver }: EditorSvgProps): React.JSX.Element {
+  const enCliente: boolean = useSyncExternalStore(
+    suscribirNada,
+    (): boolean => true,
+    (): boolean => false,
+  );
+  return enCliente ? <EditorSvgCliente urlVolver={urlVolver} /> : <div className="flex-1" />;
+}
+
+function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
+  const [sesionInicial] = useState<SesionSvg | null>(leerSesion);
+  const documento = useDocumentoSvg(sesionInicial);
   const { texto, info, cambiar } = documento;
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const informarMensaje = useCallback((mensaje: string): void => setAviso({ tipo: "error", texto: mensaje }), []);
+  const persistencia: PersistenciaSvg = usePersistenciaSvg(documento, sesionInicial, informarMensaje);
+  const [inicioAbierto, setInicioAbierto] = useState<boolean>(false);
+  const [confirmarCierre, setConfirmarCierre] = useState<boolean>(false);
   const [exportando, setExportando] = useState<boolean>(false);
   const [herramienta, setHerramienta] = useState<Herramienta>("seleccionar");
   const [seleccion, setSeleccion] = useState<string | null>(null);
@@ -237,6 +197,44 @@ export function EditorSvg(): React.JSX.Element {
   }, []);
 
   const informarError = (error: unknown): void => setAviso({ tipo: "error", texto: mensajeDe(error) });
+
+  /** Deja el editor como recién abierto (sin selección ni avisos). */
+  const reiniciarEdicion = (): void => {
+    setAviso(null);
+    seleccionar(null);
+    setHerramienta("seleccionar");
+    setInicioAbierto(false);
+  };
+
+  const abrirLocal = (nuevoTexto: string, nombre: string): void => {
+    persistencia.abrirLocal(nuevoTexto, nombre);
+    reiniciarEdicion();
+  };
+
+  const abrirDeDrive = async (): Promise<void> => {
+    if (await persistencia.abrirDeDrive()) {
+      reiniciarEdicion();
+    }
+  };
+
+  const cerrarLienzo = (): void => {
+    persistencia.cerrar();
+    reiniciarEdicion();
+    setConfirmarCierre(false);
+  };
+
+  /** Sin Drive al día, cerrar pierde el trabajo: se pide confirmación. */
+  const pedirCierre = (): void => {
+    if (persistencia.estadoDrive === "sincronizado") {
+      cerrarLienzo();
+    } else {
+      setConfirmarCierre(true);
+    }
+  };
+
+  const descargarSvg = (): void => {
+    descargarBlob(new Blob([texto], { type: TIPO_SVG }), construirNombreConExtension(documento.nombre, SUFIJO_SALIDA, "svg"));
+  };
 
   /** Aplica un cambio al elemento seleccionado. */
   const editarSeleccion = (cambio: (elemento: Element, raiz: Element) => void, grupo?: string): void => {
@@ -319,11 +317,20 @@ export function EditorSvg(): React.JSX.Element {
   const atajosRef = useRef<(evento: KeyboardEvent) => void>((): void => undefined);
   useEffect(() => {
     atajosRef.current = (evento: KeyboardEvent): void => {
-      if (!info || esCampoDeTexto(evento.target)) {
-        return;
-      }
       const control: boolean = evento.ctrlKey || evento.metaKey;
       const tecla: string = evento.key.toLowerCase();
+      if (control && tecla === "s" && documento.abierto) {
+        evento.preventDefault();
+        if (persistencia.estadoDrive === "ninguno") {
+          persistencia.guardarAhora();
+        } else {
+          void persistencia.guardarEnDrive();
+        }
+        return;
+      }
+      if (!info || inicioAbierto || confirmarCierre || esCampoDeTexto(evento.target)) {
+        return;
+      }
       if (control && tecla === "z") {
         evento.preventDefault();
         if (evento.shiftKey) {
@@ -395,7 +402,7 @@ export function EditorSvg(): React.JSX.Element {
 
   const exportar = async (formato: FormatoExportacion, tamano: Tamano): Promise<void> => {
     if (formato === "svg") {
-      descargarBlob(new Blob([texto], { type: TIPO_SVG }), construirNombreConExtension(documento.nombre, SUFIJO_SALIDA, "svg"));
+      descargarSvg();
       return;
     }
     setExportando(true);
@@ -411,12 +418,43 @@ export function EditorSvg(): React.JSX.Element {
   };
 
   if (!documento.abierto) {
-    return <InicioEditor onAbrir={documento.abrir} />;
+    return (
+      <>
+        <DialogoInicio
+          urlVolver={urlVolver}
+          ocupado={persistencia.ocupado}
+          reemplaza={false}
+          onAbrir={abrirLocal}
+          onAbrirDrive={(): void => void abrirDeDrive()}
+        />
+        {persistencia.dialogoCarpeta}
+      </>
+    );
   }
 
   return (
-    <div className="flex w-full flex-wrap items-start gap-6">
-      <section className="flex min-w-0 flex-[999_1_560px] flex-col gap-3">
+    <div className="flex w-full flex-col gap-3">
+      <BarraArchivo
+        urlVolver={urlVolver}
+        nombre={documento.nombre}
+        detalle={info ? `${info.tamano.ancho} × ${info.tamano.alto} · ${info.elementos} elementos · ${formatFileSize(info.bytes)}` : null}
+        estadoLocal={persistencia.estadoLocal}
+        estadoDrive={persistencia.estadoDrive}
+        ocupado={persistencia.ocupado}
+        puedeDeshacer={documento.puedeDeshacer}
+        puedeRehacer={documento.puedeRehacer}
+        onRenombrar={documento.renombrar}
+        onNuevo={(): void => setInicioAbierto(true)}
+        onAbrirDrive={(): void => void abrirDeDrive()}
+        onGuardarDrive={(): void => void persistencia.guardarEnDrive()}
+        onReconectar={(): void => void persistencia.reconectarDrive()}
+        onDescargar={descargarSvg}
+        onCerrar={pedirCierre}
+        onDeshacer={documento.deshacer}
+        onRehacer={documento.rehacer}
+      />
+      <div className="flex w-full flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <section className="flex min-w-0 flex-col gap-3">
         {info ? (
           <>
             <BarraHerramientas
@@ -458,40 +496,7 @@ export function EditorSvg(): React.JSX.Element {
         </details>
       </section>
 
-      <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4 rounded-2xl border border-black/[.08] bg-background p-5 dark:border-white/[.145]">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="truncate text-lg font-semibold text-black dark:text-zinc-50">{documento.nombre}</h2>
-            {info && (
-              <span className="text-[13px] text-zinc-600 dark:text-zinc-400">
-                {info.tamano.ancho} × {info.tamano.alto} · {info.elementos} elementos · {formatFileSize(info.bytes)}
-              </span>
-            )}
-          </div>
-          <div className="flex shrink-0 gap-1.5">
-            <button
-              type="button"
-              aria-label="Deshacer"
-              title="Deshacer"
-              disabled={!documento.puedeDeshacer}
-              onClick={documento.deshacer}
-              className={CLASE_BOTON_ICONO}
-            >
-              <Icono nombre="deshacer" tamano={18} />
-            </button>
-            <button
-              type="button"
-              aria-label="Rehacer"
-              title="Rehacer"
-              disabled={!documento.puedeRehacer}
-              onClick={documento.rehacer}
-              className={CLASE_BOTON_ICONO}
-            >
-              <Icono nombre="rehacer" tamano={18} />
-            </button>
-          </div>
-        </div>
-
+      <aside className="flex min-w-0 flex-col gap-4 rounded-2xl lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto border border-black/[.08] bg-background p-5 dark:border-white/[.145]">
         {info?.tieneScripts && (
           <p className="rounded-lg bg-amber-50 px-4 py-3 text-[13px] text-amber-800 dark:bg-amber-950 dark:text-amber-300">
             Este SVG contiene scripts o eventos. La vista previa no los ejecuta; «Limpiar» los quita.
@@ -583,19 +588,29 @@ export function EditorSvg(): React.JSX.Element {
           </p>
         )}
 
-        <button
-          type="button"
-          onClick={(): void => {
-            documento.cerrar();
-            setAviso(null);
-            seleccionar(null);
-            setHerramienta("seleccionar");
-          }}
-          className="h-10 rounded-lg text-sm font-medium text-zinc-600 hover:bg-black/[.04] dark:text-zinc-400 dark:hover:bg-white/[.06]"
-        >
-          Abrir otro SVG
-        </button>
       </aside>
+      </div>
+      {inicioAbierto && (
+        <DialogoInicio
+          urlVolver={urlVolver}
+          ocupado={persistencia.ocupado}
+          reemplaza={persistencia.estadoDrive !== "sincronizado"}
+          onAbrir={abrirLocal}
+          onAbrirDrive={(): void => void abrirDeDrive()}
+          onCancelar={(): void => setInicioAbierto(false)}
+        />
+      )}
+      {confirmarCierre && (
+        <DialogoConfirmar
+          titulo="¿Cerrar el lienzo?"
+          mensaje="Se borra la copia guardada en este navegador. Si no lo has descargado ni guardado en Google Drive, perderás los cambios."
+          confirmar="Cerrar lienzo"
+          onConfirmar={cerrarLienzo}
+          onCancelar={(): void => setConfirmarCierre(false)}
+        />
+      )}
+      {persistencia.dialogoCarpeta}
     </div>
   );
 }
+
