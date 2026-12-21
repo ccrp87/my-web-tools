@@ -15,6 +15,7 @@ import {
   alternarVisible,
   convertirEnTrazado,
   duplicar,
+  fijarAlias,
   elementoEnRuta,
   fijarContenidoTexto,
   fijarEstilo,
@@ -507,6 +508,28 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
 
         {info ? (
           <>
+            {/* Las capas van primero: al elegir una no se desplaza la lista. */}
+            <Seccion titulo={`Capas (${capas.length})`}>
+              <PanelCapas
+                capas={capas}
+                seleccion={seleccionValida}
+                onSeleccionar={(ruta: string): void => {
+                  seleccionar(ruta);
+                  if (herramienta !== "nodos") {
+                    elegirHerramienta("seleccionar");
+                  }
+                }}
+                onVisible={(ruta: string): void => editarCapa(ruta, alternarVisible)}
+                onBloqueo={(ruta: string): void => editarCapa(ruta, alternarBloqueo)}
+                onAlias={(ruta: string, alias: string): void =>
+                  editarCapa(ruta, (elemento: Element): void => fijarAlias(elemento, alias))
+                }
+                onMover={(ruta: string, direccion: DireccionCapa): void =>
+                  editarYSeleccionar(ruta, (raiz: Element, elemento: Element): string => moverCapa(raiz, elemento, direccion))
+                }
+              />
+            </Seccion>
+
             {seleccionValida !== null && estiloSeleccion && (
               <Seccion titulo={`Selección: <${estiloSeleccion.etiqueta}>`}>
                 <PanelSeleccion
@@ -532,24 +555,6 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
                 />
               </Seccion>
             )}
-
-            <Seccion titulo={`Capas (${capas.length})`}>
-              <PanelCapas
-                capas={capas}
-                seleccion={seleccionValida}
-                onSeleccionar={(ruta: string): void => {
-                  seleccionar(ruta);
-                  if (herramienta !== "nodos") {
-                    elegirHerramienta("seleccionar");
-                  }
-                }}
-                onVisible={(ruta: string): void => editarCapa(ruta, alternarVisible)}
-                onBloqueo={(ruta: string): void => editarCapa(ruta, alternarBloqueo)}
-                onMover={(ruta: string, direccion: DireccionCapa): void =>
-                  editarYSeleccionar(ruta, (raiz: Element, elemento: Element): string => moverCapa(raiz, elemento, direccion))
-                }
-              />
-            </Seccion>
 
             <Seccion titulo={`Colores (${colores.length})`}>
               <PaletaColores

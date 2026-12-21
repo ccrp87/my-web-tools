@@ -23,6 +23,10 @@ export const ESPACIO_SVG: string = "http://www.w3.org/2000/svg";
 export const ATRIBUTO_RUTA: string = "data-ruta";
 /** Marca de capa bloqueada (no se puede pulsar en el lienzo). «Limpiar» la quita. */
 export const ATRIBUTO_BLOQUEO: string = "data-bloqueado";
+/** Alias que el usuario pone a una capa. Se conserva al limpiar. */
+export const ATRIBUTO_ALIAS: string = "data-alias";
+/** Longitud máxima de un alias de capa. */
+export const LONGITUD_MAXIMA_ALIAS: number = 60;
 
 /** Elementos que se dibujan y aparecen en la lista de capas. */
 const ELEMENTOS_GRAFICOS: ReadonlySet<string> = new Set<string>([
@@ -77,6 +81,8 @@ export interface Capa {
   etiqueta: string;
   /** id, etiqueta de Inkscape o el texto de un `<text>`. */
   nombre: string;
+  /** Alias puesto por el usuario; vacío si no tiene. */
+  alias: string;
   profundidad: number;
   oculta: boolean;
   bloqueada: boolean;
@@ -204,6 +210,7 @@ export function listarCapas(raiz: Element): Capa[] {
         ruta,
         etiqueta: elemento.localName,
         nombre: nombreDe(elemento),
+        alias: elemento.getAttribute(ATRIBUTO_ALIAS) ?? "",
         profundidad,
         oculta: estaOculta(elemento),
         bloqueada: elemento.getAttribute(ATRIBUTO_BLOQUEO) === "true",
@@ -231,6 +238,21 @@ export function alternarBloqueo(elemento: Element): void {
     elemento.removeAttribute(ATRIBUTO_BLOQUEO);
   } else {
     elemento.setAttribute(ATRIBUTO_BLOQUEO, "true");
+  }
+}
+
+/** Alias sin espacios sobrantes ni saltos de línea, recortado a la longitud máxima. */
+export function normalizarAlias(alias: string): string {
+  return alias.replace(/\s+/g, " ").trim().slice(0, LONGITUD_MAXIMA_ALIAS).trim();
+}
+
+/** Pone el alias de la capa, o lo quita si queda vacío. */
+export function fijarAlias(elemento: Element, alias: string): void {
+  const limpio: string = normalizarAlias(alias);
+  if (limpio === "") {
+    elemento.removeAttribute(ATRIBUTO_ALIAS);
+  } else {
+    elemento.setAttribute(ATRIBUTO_ALIAS, limpio);
   }
 }
 
