@@ -120,7 +120,13 @@ en ZIP. Cambiar un ajuste descarta los resultados anteriores.
 ## Editar SVG (/imagen/editar-svg)
 Editor de SVG en el navegador. El texto del SVG es la única fuente de verdad:
 cada acción del lienzo o de los paneles lo reescribe y queda en el historial.
-1. Entrada: un archivo `.svg`, código pegado o un ejemplo.
+Ocupa toda la pantalla, sin migas ni encabezado: arriba solo una barra con
+volver al catálogo, el nombre editable, el menú «Archivo», el estado del
+guardado y deshacer/rehacer.
+1. Entrada: al entrar sin documento se abre una ventana de inicio con lienzo
+   en blanco (ancho × alto, 800 × 600 por defecto), abrir un `.svg` del equipo,
+   abrir de Google Drive, pegar código o un ejemplo. «Archivo › Nuevo o
+   abrir…» la vuelve a mostrar (cancelable) y avisa de que reemplaza el lienzo.
 2. Lienzo: el SVG se dibuja en línea dentro de un shadow DOM (sus `<style>` no
    afectan a la página) sobre fondo de cuadros, con zoom (alejar, acercar,
    ajustar). Antes de dibujarlo se sanea: sin `<script>`, `<iframe>`, `<form>`,
@@ -172,6 +178,20 @@ cada acción del lienzo o de los paneles lo reescribe y queda en el historial.
     selector de color cuenta como uno solo.
 14. Descarga como SVG (`_editado.svg`) o como PNG, WEBP o JPG a 1×, 2× o 4×
     (lado mayor máximo 8192 px, calidad 0.92).
+15. Guardado en el navegador: nombre y código se guardan solos en
+    `localStorage` (y al salir de la página), así que recargar (F5) restaura
+    el documento; el historial de deshacer no se conserva. Ctrl+S guarda al
+    momento. Si el navegador no deja guardar se avisa en la barra.
+16. Google Drive (scope `drive.file`, como la pizarra): «Guardar en Google
+    Drive…» pide la carpeta (última usada, una existente o una nueva) y crea
+    `<nombre>.svg`; desde entonces cada cambio (y renombrar) se sube solo al
+    mismo archivo, con estado «pendiente / subiendo / al día / error». Si el
+    permiso caducó (p. ej. tras F5) aparece «Drive: reconectar». «Abrir de
+    Google Drive…» elige un SVG con el selector de Google y queda vinculado.
+    Si el archivo se borró en Drive, el documento sigue solo en el navegador.
+17. «Cerrar lienzo» borra la copia del navegador (el archivo de Drive no se
+    toca) y vuelve a la ventana de inicio; si no está al día en Drive pide
+    confirmación.
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.
@@ -192,3 +212,5 @@ cada acción del lienzo o de los paneles lo reescribe y queda en el historial.
 - [ ] Puedo ampliar ×2 una imagen y compararla con la original.
 - [ ] Puedo elegir, mover, escalar y girar un elemento de un SVG, y deshacerlo.
 - [ ] Puedo dibujar formas, texto y trazados con la pluma, y editar sus nodos.
+- [ ] Al recargar el editor de SVG sigo con el mismo dibujo y nombre.
+- [ ] Puedo guardar el SVG en Google Drive, abrirlo desde allí y sus cambios se suben solos.

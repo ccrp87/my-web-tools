@@ -26,6 +26,7 @@ export interface DocumentoSvg {
   puedeRehacer: boolean;
   abrir: (texto: string, nombre: string) => void;
   cerrar: () => void;
+  renombrar: (nombre: string) => void;
   /**
    * Sustituye el texto. Los cambios seguidos con el mismo `grupo` (teclear,
    * arrastrar un selector de color) cuentan como un único paso al deshacer.
@@ -45,11 +46,16 @@ function analizar(texto: string): { info: InfoSvg | null; error: string | null }
   }
 }
 
-/** Texto del SVG en edición con historial para deshacer y rehacer. */
-export function useDocumentoSvg(): DocumentoSvg {
-  const [historial, setHistorial] = useState<Historial>(VACIO);
-  const [nombre, setNombre] = useState<string>("");
-  const [abierto, setAbierto] = useState<boolean>(false);
+export interface DocumentoInicial {
+  texto: string;
+  nombre: string;
+}
+
+/** Texto del SVG en edición con historial para deshacer y rehacer; `inicial` lo abre al montar. */
+export function useDocumentoSvg(inicial: DocumentoInicial | null = null): DocumentoSvg {
+  const [historial, setHistorial] = useState<Historial>(() => (inicial ? { ...VACIO, presente: inicial.texto } : VACIO));
+  const [nombre, setNombre] = useState<string>(inicial?.nombre ?? "");
+  const [abierto, setAbierto] = useState<boolean>(inicial !== null);
 
   const { info, error } = useMemo(
     () => (abierto ? analizar(historial.presente) : { info: null, error: null }),
@@ -65,6 +71,10 @@ export function useDocumentoSvg(): DocumentoSvg {
   const cerrar = useCallback((): void => {
     setHistorial(VACIO);
     setAbierto(false);
+  }, []);
+
+  const renombrar = useCallback((nuevoNombre: string): void => {
+    setNombre(nuevoNombre);
   }, []);
 
   const cambiar = useCallback((texto: string, grupo?: string): void => {
@@ -117,6 +127,7 @@ export function useDocumentoSvg(): DocumentoSvg {
     puedeRehacer: historial.futuro.length > 0,
     abrir,
     cerrar,
+    renombrar,
     cambiar,
     deshacer,
     rehacer,

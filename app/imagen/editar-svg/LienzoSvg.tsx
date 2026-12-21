@@ -317,7 +317,13 @@ export function LienzoSvg({
       raiz.setAttribute("height", String(altoVista));
       const estilo: HTMLStyleElement = document.createElement("style");
       estilo.textContent = CSS_SOMBRA;
-      const viva: Node = document.importNode(raiz, true);
+      const viva: Element = document.importNode(raiz, true);
+      // Un `style="width:1em;height:1em"` en la raíz (iconos de librerías) ganaría a los atributos.
+      if (viva instanceof SVGSVGElement) {
+        viva.style.setProperty("width", `${anchoVista}px`, "important");
+        viva.style.setProperty("height", `${altoVista}px`, "important");
+        viva.style.removeProperty("vertical-align");
+      }
       sombra.replaceChildren(estilo, viva);
       raizRef.current = viva as Element;
     } catch {
@@ -753,7 +759,7 @@ export function LienzoSvg({
         onPointerUp={alSoltar}
         onPointerCancel={alCancelar}
         onDoubleClick={alDobleClic}
-        className="h-[min(65vh,620px)] touch-none select-none overflow-auto rounded-2xl border border-black/[.08] bg-zinc-100 dark:border-white/[.145] dark:bg-zinc-900"
+        className="h-[calc(100dvh-13rem)] min-h-[420px] touch-none select-none overflow-auto rounded-2xl border border-black/[.08] bg-zinc-100 dark:border-white/[.145] dark:bg-zinc-900"
         style={{ cursor: CURSOR_HERRAMIENTA[herramienta] }}
       >
         <div
