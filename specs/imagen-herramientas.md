@@ -175,6 +175,14 @@ desplaza.
      forma de arriba (al restar, de la de abajo); respeta los `transform` de
      las formas y de sus grupos. Si no queda nada se avisa y no se cambia.
      El cálculo usa paper.js, que solo se descarga la primera vez.
+   - Recorte y máscara (dos o más elementos del mismo nivel): el de arriba
+     hace de forma y los demás quedan en un `<g>` con `clip-path` o `mask`
+     (definición `recorte-N` o `mascara-N` en el `<defs>` del final; la
+     máscara en `userSpaceOnUse`). Para recortar, la forma debe ser una
+     figura, trazado, texto o `<use>`; en la máscara lo claro deja ver y lo
+     oscuro oculta. «Quitar recorte» devuelve la forma como último hijo del
+     grupo (o encima del elemento, con su `transform`) y borra la definición
+     si nadie más la usa.
 6. Panel de selección: relleno y trazo como «Sin», «Plano» (color),
    «Lineal» o «Radial»; opacidad. Si el SVG usa `<style>` o la propiedad ya
    estaba en `style`, se escribe en `style`; si no, como atributo. Duplicar

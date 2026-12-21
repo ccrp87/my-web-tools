@@ -32,6 +32,7 @@ import { ADMITEN_FLECHAS, normalizarPatron, tieneMarcador } from "../lib/svgTraz
 import type { ExtremoTrazo, UnionTrazo } from "../lib/svgTrazoAvanzado";
 import { hexDeColor } from "../lib/svgEstilo";
 import { atributosDeEstilo, atributosDeForma, ETIQUETA_FORMA, tamanoFuenteInicial } from "../lib/svgFormas";
+import { tieneMascara } from "../lib/svgMascaras";
 import type { EstiloNuevo, FormaDibujable, OpcionesForma } from "../lib/svgFormas";
 import { escalarTransform, girarTransform, MANIJAS, puntoDeManija } from "../lib/svgManipulacion";
 import type { Manija } from "../lib/svgManipulacion";
@@ -337,6 +338,7 @@ function estiloDe(elemento: Element): EstiloSeleccion {
     texto: leerLineas(elemento),
     editableEnNodos: editableEnNodos(elemento),
     convertible: convertibleEnTrazado(elemento),
+    enmascarado: tieneMascara(elemento),
   };
 }
 
