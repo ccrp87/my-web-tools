@@ -63,7 +63,8 @@ export const OPCIONES_DECIMALES: readonly number[] = [1, 2, 3];
 
 const PATRON_DECIMAL: RegExp = /-?(?:\d+\.\d*|\.\d+)(?:e[-+]?\d+)?/gi;
 
-function formatearNumero(valor: number, decimales: number): string {
+/** Número con como mucho `decimales` decimales y sin ceros ni "0" inicial sobrantes. */
+export function numeroCorto(valor: number, decimales: number): string {
   const redondeado: number = Number(valor.toFixed(decimales));
   // "0.5" → ".5" y "-0.5" → "-.5": SVG lo admite y ocupa menos.
   return Object.is(redondeado, -0) ? "0" : String(redondeado).replace(/^(-?)0\./, "$1.");
@@ -76,7 +77,7 @@ function formatearNumero(valor: number, decimales: number): string {
  */
 export function redondearNumeros(valor: string, decimales: number): string {
   return valor.replace(PATRON_DECIMAL, (numero: string, indice: number, original: string): string => {
-    const resultado: string = formatearNumero(Number(numero), decimales);
+    const resultado: string = numeroCorto(Number(numero), decimales);
     const siguiente: string = original.charAt(indice + numero.length);
     return siguiente === "." && !resultado.includes(".") ? `${resultado} ` : resultado;
   });
