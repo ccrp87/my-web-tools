@@ -23,10 +23,10 @@ interface PanelSeleccionProps {
 }
 
 const CLASE_BOTON: string =
-  "flex h-9 items-center justify-center gap-1.5 rounded-lg border border-black/[.1] px-3 text-[13px] font-medium text-black hover:bg-black/[.04] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.15] dark:text-zinc-50 dark:hover:bg-white/[.06]";
+  "flex h-7 items-center justify-center gap-1.5 rounded-md border border-black/[.1] px-2.5 text-[12px] font-medium text-black hover:bg-black/[.04] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.15] dark:text-zinc-50 dark:hover:bg-white/[.06]";
 
 const CLASE_CAMPO: string =
-  "h-8 w-full rounded-md border border-black/[.1] bg-background px-2 text-[13px] tabular-nums text-black dark:border-white/[.15] dark:text-zinc-50";
+  "h-7 w-full rounded-md border border-black/[.1] bg-background px-2 text-[12px] tabular-nums text-black dark:border-white/[.15] dark:text-zinc-50";
 
 const FUENTES: readonly string[] = ["sans-serif", "serif", "monospace", "cursive"];
 
@@ -47,14 +47,14 @@ interface FilaColorProps {
 
 function FilaColor({ etiqueta, propiedad, valor, sin, onEstilo }: FilaColorProps): React.JSX.Element {
   return (
-    <div className="flex items-center gap-2 text-[13px] text-zinc-700 dark:text-zinc-300">
+    <div className="flex items-center gap-2 text-[12px] text-zinc-700 dark:text-zinc-300">
       <span className="w-14">{etiqueta}</span>
       <input
         type="color"
         aria-label={etiqueta}
         value={valor ?? "#000000"}
         onChange={(evento): void => onEstilo(propiedad, evento.target.value, `estilo:${propiedad}`)}
-        className="h-8 w-10 cursor-pointer rounded border border-black/[.1] bg-transparent dark:border-white/[.15]"
+        className="h-6 w-8 cursor-pointer rounded border border-black/[.1] bg-transparent dark:border-white/[.15]"
       />
       {!sin && valor === null && <span className="text-zinc-500">degradado u otro</span>}
       <label className="ml-auto flex items-center gap-1">
@@ -97,7 +97,7 @@ function CampoNumero({
     setBorrador(null);
   };
   return (
-    <label className="flex flex-col gap-1 text-[13px] text-zinc-700 dark:text-zinc-300">
+    <label className="flex flex-col gap-1 text-[12px] text-zinc-700 dark:text-zinc-300">
       {etiqueta}
       <input
         type="number"
@@ -143,7 +143,7 @@ export function PanelSeleccion({
           paso={0.5}
           onCambiar={(valor: number): void => onEstilo("stroke-width", String(valor), "estilo:stroke-width")}
         />
-        <label className="flex flex-col gap-1 text-[13px] text-zinc-700 dark:text-zinc-300">
+        <label className="flex flex-col gap-1 text-[12px] text-zinc-700 dark:text-zinc-300">
           Opacidad {Math.round(estilo.opacidad * 100)} %
           <input
             type="range"
@@ -170,7 +170,7 @@ export function PanelSeleccion({
             paso={1}
             onCambiar={(valor: number): void => onEstilo("font-size", String(valor), "estilo:font-size")}
           />
-          <label className="flex flex-col gap-1 text-[13px] text-zinc-700 dark:text-zinc-300">
+          <label className="flex flex-col gap-1 text-[12px] text-zinc-700 dark:text-zinc-300">
             Fuente
             <select
               value={FUENTES.includes(estilo.fuente.familia) ? estilo.fuente.familia : ""}
@@ -192,7 +192,7 @@ export function PanelSeleccion({
       )}
 
       {estilo.texto !== null && (
-        <label className="flex flex-col gap-1 text-[13px] text-zinc-700 dark:text-zinc-300">
+        <label className="flex flex-col gap-1 text-[12px] text-zinc-700 dark:text-zinc-300">
           Texto
           <input
             type="text"

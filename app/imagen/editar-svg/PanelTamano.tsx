@@ -10,7 +10,7 @@ interface PanelTamanoProps {
 }
 
 const CLASE_CAMPO: string =
-  "h-11 w-full rounded-lg border border-black/[.1] bg-background px-3 text-[15px] font-medium text-black dark:border-white/[.15] dark:text-zinc-50";
+  "h-7 w-full rounded-md border border-black/[.1] bg-background px-2 text-[12px] font-medium text-black dark:border-white/[.15] dark:text-zinc-50";
 
 function aMedida(texto: string): number | null {
   const numero: number = Number.parseInt(texto, 10);

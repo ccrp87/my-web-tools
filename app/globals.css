@@ -35,3 +35,17 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Las pantallas tipo app de diseño llevan su propio selector de tema en la barra superior. */
+body:has([data-app-diseno]) [data-theme-floating] {
+  display: none;
+}
+
+/* Fondo neutro alrededor de la mesa de trabajo del editor de SVG. */
+.lienzo-fondo {
+  background-color: #e4e4e7;
+}
+
+.dark .lienzo-fondo {
+  background-color: #18181b;
+}

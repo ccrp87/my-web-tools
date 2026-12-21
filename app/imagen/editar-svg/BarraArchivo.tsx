@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
 import { nombreConExtensionSvg, nombreSinExtension } from "../lib/svgSesion";
+import { ThemeToggle } from "../../theme/ThemeToggle";
 import type { EstadoDrive, EstadoLocal } from "./usePersistenciaSvg";
 
 interface BarraArchivoProps {
@@ -71,7 +72,7 @@ const VISTAS_DRIVE: Readonly<Record<Exclude<EstadoDrive, "ninguno" | "reconectar
 };
 
 const CLASE_BOTON_ICONO: string =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-700 hover:bg-black/[.05] disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-white/[.08]";
+  "flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-700 hover:bg-black/[.05] disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-white/[.08]";
 
 const CLASE_OPCION: string =
   "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-zinc-800 hover:bg-black/[.05] disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-100 dark:hover:bg-white/[.08]";
@@ -108,7 +109,7 @@ function CampoNombre({ nombre, onRenombrar }: { nombre: string; onRenombrar: (no
           evento.currentTarget.blur();
         }
       }}
-      className="h-9 w-full min-w-0 max-w-64 rounded-md border border-transparent bg-transparent px-2 text-sm font-semibold text-black hover:border-black/[.1] focus:border-indigo-500 focus:outline-none dark:text-zinc-50 dark:hover:border-white/[.15]"
+      className="h-7 w-full min-w-0 max-w-56 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] font-semibold text-black hover:border-black/[.1] focus:border-indigo-500 focus:outline-none dark:text-zinc-50 dark:hover:border-white/[.15]"
     />
   );
 }
@@ -148,7 +149,7 @@ function MenuArchivo({ opciones, ocupado }: { opciones: readonly OpcionMenu[]; o
         aria-expanded={abierto}
         disabled={ocupado}
         onClick={(): void => setAbierto(!abierto)}
-        className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-zinc-800 hover:bg-black/[.05] disabled:opacity-50 dark:text-zinc-100 dark:hover:bg-white/[.08]"
+        className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-zinc-800 hover:bg-black/[.05] disabled:opacity-50 dark:text-zinc-100 dark:hover:bg-white/[.08]"
       >
         <Icono nombre="archivo" tamano={16} />
         {ocupado ? "Un momento…" : "Archivo"}
@@ -199,19 +200,19 @@ export function BarraArchivo(props: BarraArchivoProps): React.JSX.Element {
   const vistaLocal: VistaEstado = VISTAS_LOCAL[estadoLocal];
 
   return (
-    // El margen deja sitio al selector de tema, fijo arriba a la derecha.
-    <header className="mt-11 flex flex-wrap items-center sm:mr-[216px] sm:mt-0 gap-x-2 gap-y-1 rounded-2xl border border-black/[.08] bg-background px-2 py-1.5 dark:border-white/[.145]">
+    <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-black/[.08] bg-background px-1.5 py-1 dark:border-white/[.1]">
       <Link href={props.urlVolver} aria-label="Volver a Imagen" title="Volver a Imagen" className={CLASE_BOTON_ICONO}>
-        <Icono nombre="volver" tamano={18} />
+        <Icono nombre="volver" tamano={17} />
       </Link>
+      <MenuArchivo opciones={opciones} ocupado={props.ocupado} />
+      <span className="h-5 w-px bg-black/[.1] dark:bg-white/[.12]" />
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <CampoNombre key={props.nombre} nombre={props.nombre} onRenombrar={props.onRenombrar} />
         {props.detalle && (
           <span className="hidden truncate text-xs text-zinc-500 sm:inline dark:text-zinc-400">{props.detalle}</span>
         )}
       </div>
-      <MenuArchivo opciones={opciones} ocupado={props.ocupado} />
-      <div className="flex items-center gap-2 px-1 text-xs">
+      <div className="flex items-center gap-2 px-1 text-[11px]">
         <span title={vistaLocal.titulo} className={vistaLocal.clase}>
           {vistaLocal.texto}
         </span>
@@ -254,6 +255,7 @@ export function BarraArchivo(props: BarraArchivoProps): React.JSX.Element {
           <Icono nombre="rehacer" tamano={18} />
         </button>
       </div>
+      <ThemeToggle compact />
     </header>
   );
 }

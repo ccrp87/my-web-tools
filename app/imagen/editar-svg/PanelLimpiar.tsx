@@ -17,7 +17,7 @@ const OPCIONES: readonly OpcionSegmento<IdDecimales>[] = [
 ];
 
 const CLASE_BOTON: string =
-  "h-10 rounded-lg border border-black/[.1] text-sm font-medium text-black hover:bg-black/[.04] dark:border-white/[.15] dark:text-zinc-50 dark:hover:bg-white/[.06]";
+  "h-7 rounded-md border border-black/[.1] text-[12px] font-medium text-black hover:bg-black/[.04] dark:border-white/[.15] dark:text-zinc-50 dark:hover:bg-white/[.06]";
 
 interface PanelLimpiarProps {
   onLimpiar: (opciones: OpcionesLimpieza) => void;
@@ -31,14 +31,14 @@ export function PanelLimpiar({ onLimpiar, onFormatear }: PanelLimpiarProps): Rea
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[13px] leading-5 text-zinc-600 dark:text-zinc-400">
+      <p className="text-[12px] leading-5 text-zinc-600 dark:text-zinc-400">
         Quita comentarios, metadatos, datos de Inkscape o Illustrator, scripts y grupos vacíos.
       </p>
       <div className="flex flex-col gap-2">
         <span className="text-[13px] text-zinc-600 dark:text-zinc-400">Redondear decimales</span>
         <GrupoSegmentado etiqueta="Redondear decimales" opciones={OPCIONES} valor={decimales} onCambio={setDecimales} columnas={4} />
       </div>
-      <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
+      <label className="flex items-center gap-2.5 text-[12px] text-zinc-700 dark:text-zinc-300">
         <input
           type="checkbox"
           checked={compactar}

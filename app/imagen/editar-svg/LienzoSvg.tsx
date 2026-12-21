@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { MouseEvent as EventoRaton, PointerEvent as EventoPuntero } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent as EventoRaton, PointerEvent as EventoPuntero, Ref } from "react";
 import { Icono } from "../components/Iconos";
 import type { Rect, Tamano } from "../lib/recorte";
+import { ajustarCaja, ajustarPunto, lineasDeCaja, SIN_GUIAS } from "../lib/svgAjuste";
+import type { DestinosAjuste, Guias, Rejilla } from "../lib/svgAjuste";
+import { seCruzan, unirCajas } from "../lib/svgAlineacion";
 import {
   ATRIBUTO_BLOQUEO,
   ATRIBUTO_RUTA,
   convertibleEnTrazado,
   crearElemento,
   editableEnNodos,
+  elementoEnRuta,
   ESPACIO_SVG,
+  esGrafico,
   escribirGeometria,
   fijarTransform,
   leerGeometria,
@@ -23,20 +28,24 @@ import {
 import { hexDeColor } from "../lib/svgEstilo";
 import { atributosDeEstilo, atributosDeForma, ETIQUETA_FORMA, tamanoFuenteInicial } from "../lib/svgFormas";
 import type { EstiloNuevo, FormaDibujable } from "../lib/svgFormas";
-import { escalarTransform, girarTransform, MANIJAS, moverTransform, puntoDeManija } from "../lib/svgManipulacion";
+import { escalarTransform, girarTransform, MANIJAS, puntoDeManija } from "../lib/svgManipulacion";
 import type { Manija } from "../lib/svgManipulacion";
-import { aplicar, invertir } from "../lib/svgMatriz";
+import { aplicar, IDENTIDAD, invertir, multiplicar, traslacion } from "../lib/svgMatriz";
 import type { Matriz, Punto } from "../lib/svgMatriz";
-import { rutaAlEntrar, rutaAlPulsar } from "../lib/svgRutas";
+import { alternarEnSeleccion, normalizarSeleccion, rutaAlEntrar, rutaAlPulsar, rutaPadre, RUTA_RAIZ } from "../lib/svgRutas";
+import { cajaEnSistema, giroDeMatriz, matrizEnPadre } from "../lib/svgTransformacion";
+import type { Medidas } from "../lib/svgTransformacion";
 import { formatearTrazado, moverNodo, nodosDeTrazado, trazadoDePluma } from "../lib/svgTrazado";
 import type { Comando, NodoPluma, NodoVisible, RefNodo } from "../lib/svgTrazado";
 import type { EstiloSeleccion, Herramienta } from "./tipos";
 
 /** Margen entre el dibujo y el borde del lienzo al ajustar (px). */
-const MARGEN_LIENZO: number = 24;
+const MARGEN_LIENZO: number = 48;
 const ZOOM_MINIMO: number = 0.1;
 const ZOOM_MAXIMO: number = 16;
 const PASO_ZOOM: number = 1.25;
+/** Zoom por cada píxel de rueda con Ctrl pulsado. */
+const SENSIBILIDAD_RUEDA: number = 0.002;
 /** Píxeles que hay que mover el puntero para que un clic cuente como arrastre. */
 const DISTANCIA_ARRASTRE: number = 3;
 /** Distancia (px) al primer nodo para cerrar el trazado de la pluma. */
@@ -44,14 +53,49 @@ const RADIO_CIERRE_PLUMA: number = 8;
 const SEPARACION_GIRO: number = 24;
 const LADO_MANIJA: number = 8;
 const COLOR_GUIA: string = "#4f46e5";
+/** Guías inteligentes: un color distinto del de la selección. */
+const COLOR_AJUSTE: string = "#ec4899";
+/** Límite de objetos y nodos que se miran al ajustar (dibujos enormes no se atascan). */
+const MAXIMO_DESTINOS: number = 3000;
+/** Por debajo de este paso en pantalla no se dibuja la cuadrícula (sería una mancha). */
+const PASO_MINIMO_REJILLA: number = 6;
+/** Hasta dónde se alargan las guías fuera del dibujo (px). */
+const ALCANCE_GUIA: number = 4000;
+const DECIMALES_MEDIDAS: number = 100;
 
 /** Estilos dentro del shadow DOM: aíslan el SVG de la página (y la página del SVG). */
 const CSS_SOMBRA: string = ":host{all:initial;display:block}svg{display:block;user-select:none;-webkit-user-select:none}";
 
 const FONDO_CUADROS: React.CSSProperties = {
-  backgroundImage: "repeating-conic-gradient(#d4d4d8 0% 25%, #ffffff 0% 50%)",
-  backgroundSize: "20px 20px",
+  backgroundImage: "repeating-conic-gradient(#e4e4e7 0% 25%, #ffffff 0% 50%)",
+  backgroundSize: "16px 16px",
 };
+
+/** Opciones de ajuste magnético que se eligen en la barra del lienzo. */
+export interface OpcionesAjuste {
+  /** Guías inteligentes: bordes, centros y nodos de los demás objetos. */
+  guias: boolean;
+  rejilla: boolean;
+  /** Paso de la cuadrícula en unidades del dibujo. */
+  pasoRejilla: number;
+}
+
+/** Posición de un elemento en pantalla, para alinear o transformar desde fuera del lienzo. */
+export interface GeometriaElemento {
+  ruta: string;
+  caja: Rect;
+  /** Matriz de las coordenadas del padre a la pantalla. */
+  padre: Matriz;
+}
+
+/** Lo que el editor puede pedirle al lienzo (necesita el dibujo en pantalla). */
+export interface LienzoApi {
+  medir: (rutas: readonly string[]) => GeometriaElemento[];
+  /** Matriz de las unidades del dibujo a la pantalla. */
+  documento: () => Matriz | null;
+  /** Caja del dibujo (la mesa de trabajo) en pantalla. */
+  cajaDocumento: () => Rect | null;
+}
 
 interface MarcoSeleccion {
   esquinas: Punto[];
@@ -60,18 +104,40 @@ interface MarcoSeleccion {
   giro: Punto;
 }
 
+interface RejillaVisible {
+  origen: Punto;
+  paso: Punto;
+}
+
 interface Geometria {
   marco: MarcoSeleccion | null;
+  /** Contorno de cada elemento cuando hay varios seleccionados. */
+  contornos: Punto[][];
   nodos: NodoVisible[];
   seleccionado: number | null;
   pluma: Punto[];
+  rejilla: RejillaVisible | null;
 }
 
-const GEOMETRIA_VACIA: Geometria = { marco: null, nodos: [], seleccionado: null, pluma: [] };
+const GEOMETRIA_VACIA: Geometria = { marco: null, contornos: [], nodos: [], seleccionado: null, pluma: [], rejilla: null };
 
+/** Ayudas visuales del gesto en curso (en coordenadas del dibujo en pantalla). */
+interface Ayudas {
+  guias: Guias;
+  recuadro: Rect | null;
+}
+
+const SIN_AYUDAS: Ayudas = { guias: SIN_GUIAS, recuadro: null };
+
+interface Ajustador {
+  destinos: DestinosAjuste;
+  rejilla: Rejilla | null;
+}
+
+/** Escalar o girar un solo elemento sobre su propia caja (que puede estar girada). */
 interface OperacionTransformar {
   tipo: "transformar";
-  modo: "mover" | "escalar" | "girar";
+  modo: "escalar" | "girar";
   ruta: string;
   elemento: Element;
   inicio: Punto;
@@ -83,6 +149,33 @@ interface OperacionTransformar {
   resultado: Matriz | null;
 }
 
+interface Objetivo {
+  ruta: string;
+  elemento: Element;
+  transform: Matriz;
+  padre: Matriz;
+}
+
+/** Mover (uno o varios), o escalar y girar varios: una transformación en pantalla común. */
+interface OperacionGrupo {
+  tipo: "grupo";
+  modo: "mover" | "escalar" | "girar";
+  objetivos: Objetivo[];
+  inicio: Punto;
+  caja: Rect;
+  manija: Manija;
+  ajustador: Ajustador | null;
+  resultado: Matriz | null;
+}
+
+interface OperacionRecuadro {
+  tipo: "recuadro";
+  inicio: Punto;
+  aditivo: boolean;
+  previa: readonly string[];
+  arrastrado: boolean;
+}
+
 interface OperacionNodo {
   tipo: "nodo";
   ruta: string;
@@ -90,6 +183,7 @@ interface OperacionNodo {
   comandos: Comando[];
   ref: RefNodo;
   inversa: Matriz;
+  ajustador: Ajustador | null;
   resultado: Comando[] | null;
 }
 
@@ -100,6 +194,7 @@ interface OperacionForma {
   origen: Punto;
   inicio: Punto;
   inversa: Matriz;
+  ajustador: Ajustador | null;
   atributos: Record<string, string> | null;
 }
 
@@ -109,7 +204,7 @@ interface OperacionPluma {
   inversa: Matriz;
 }
 
-type Operacion = OperacionTransformar | OperacionNodo | OperacionForma | OperacionPluma;
+type Operacion = OperacionTransformar | OperacionGrupo | OperacionRecuadro | OperacionNodo | OperacionForma | OperacionPluma;
 
 interface EstadoPluma {
   nodos: NodoPluma[];
@@ -118,17 +213,21 @@ interface EstadoPluma {
 }
 
 export interface LienzoSvgProps {
+  ref?: Ref<LienzoApi>;
   texto: string;
   tamano: Tamano;
   herramienta: Herramienta;
-  seleccion: string | null;
+  seleccion: readonly string[];
   nodo: RefNodo | null;
   estiloNuevo: EstiloNuevo;
+  ajuste: OpcionesAjuste;
   onCambiar: (texto: string) => void;
-  onSeleccionar: (ruta: string | null) => void;
+  onSeleccionar: (rutas: string[]) => void;
   onNodo: (ref: RefNodo | null) => void;
   onHerramienta: (herramienta: Herramienta) => void;
   onEstilo: (estilo: EstiloSeleccion | null) => void;
+  onMedidas: (medidas: Medidas | null) => void;
+  onAjuste: (ajuste: OpcionesAjuste) => void;
 }
 
 function distancia(a: Punto, b: Punto): number {
@@ -153,9 +252,31 @@ function cajaDe(elemento: Element): Rect | null {
   }
 }
 
+/** Caja en pantalla (sin girar) del elemento; `null` si no se ve. */
+function cajaPantalla(elemento: Element): Rect | null {
+  const caja: DOMRect = elemento.getBoundingClientRect();
+  return caja.width === 0 && caja.height === 0 ? null : { x: caja.left, y: caja.top, ancho: caja.width, alto: caja.height };
+}
+
+function esquinasDe(caja: Rect): Punto[] {
+  return [
+    { x: caja.x, y: caja.y },
+    { x: caja.x + caja.ancho, y: caja.y },
+    { x: caja.x + caja.ancho, y: caja.y + caja.alto },
+    { x: caja.x, y: caja.y + caja.alto },
+  ];
+}
+
 function elementoVivo(raiz: Element, ruta: string): Element | null {
   return ruta === "" ? raiz : raiz.querySelector(`[${ATRIBUTO_RUTA}="${ruta}"]`);
 }
+
+function estaBloqueado(elemento: Element): boolean {
+  return elemento.closest(`[${ATRIBUTO_BLOQUEO}="true"]`) !== null;
+}
+
+/** Elementos que no se dibujan donde están (definiciones, máscaras...): no son destinos de ajuste. */
+const SELECTOR_DEFINICIONES: string = "defs, clipPath, mask, pattern, marker, symbol";
 
 function estiloDe(elemento: Element): EstiloSeleccion {
   const calculado: CSSStyleDeclaration = getComputedStyle(elemento);
@@ -183,6 +304,10 @@ function estiloDe(elemento: Element): EstiloSeleccion {
   };
 }
 
+function redondear(valor: number): number {
+  return Math.round(valor * DECIMALES_MEDIDAS) / DECIMALES_MEDIDAS;
+}
+
 function cursorDeManija(manija: Manija): string {
   if (manija.x === 0) {
     return "ns-resize";
@@ -203,33 +328,74 @@ const CURSOR_HERRAMIENTA: Readonly<Record<Herramienta, string>> = {
   pluma: "crosshair",
 };
 
+function BotonBarra({
+  etiqueta,
+  activo,
+  onClick,
+  children,
+}: {
+  etiqueta: string;
+  activo?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={etiqueta}
+      title={etiqueta}
+      aria-pressed={activo}
+      onClick={onClick}
+      className={`flex h-6 min-w-6 items-center justify-center gap-1 rounded px-1 ${
+        activo
+          ? "bg-indigo-600/10 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300"
+          : "hover:bg-black/[.06] dark:hover:bg-white/[.08]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 /**
  * Lienzo interactivo: dibuja el SVG saneado en línea (dentro de un shadow DOM) y
  * traduce los gestos del puntero en cambios del texto del documento.
  */
 export function LienzoSvg({
+  ref,
   texto,
   tamano,
   herramienta,
   seleccion,
   nodo,
   estiloNuevo,
+  ajuste,
   onCambiar,
   onSeleccionar,
   onNodo,
   onHerramienta,
   onEstilo,
+  onMedidas,
+  onAjuste,
 }: LienzoSvgProps): React.JSX.Element {
   const marcoRef = useRef<HTMLDivElement>(null);
   const contenidoRef = useRef<HTMLDivElement>(null);
   const anfitrionRef = useRef<HTMLDivElement>(null);
+  const coordenadasRef = useRef<HTMLSpanElement>(null);
   const raizRef = useRef<Element | null>(null);
   const operacionRef = useRef<Operacion | null>(null);
   const plumaRef = useRef<EstadoPluma>({ nodos: [], cursor: null, temporal: null });
   const estiloEmitidoRef = useRef<string>("");
+  const medidasEmitidasRef = useRef<string>("");
   const [espacio, setEspacio] = useState<Tamano>({ ancho: 0, alto: 0 });
   const [zoom, setZoom] = useState<number>(1);
   const [geometria, setGeometria] = useState<Geometria>(GEOMETRIA_VACIA);
+  const [ayudas, setAyudas] = useState<Ayudas>(SIN_AYUDAS);
+
+  /** Elemento principal (el último elegido): de él salen el estilo y los nodos. */
+  const principal: string | null = seleccion.at(-1) ?? null;
+  const unica: string | null = seleccion.length === 1 ? seleccion[0] : null;
+  const claveSeleccion: string = seleccion.join("|");
 
   const escalaAjuste: number =
     espacio.ancho > 0
@@ -250,10 +416,62 @@ export function LienzoSvg({
       setEspacio({ ancho: marco.clientWidth, alto: marco.clientHeight });
     });
     observador.observe(marco);
-    return (): void => observador.disconnect();
+    // Ctrl + rueda (o el gesto de pellizcar del panel táctil) acerca y aleja.
+    const alRodar = (evento: WheelEvent): void => {
+      if (!evento.ctrlKey && !evento.metaKey) {
+        return;
+      }
+      evento.preventDefault();
+      const factor: number = Math.exp(-evento.deltaY * SENSIBILIDAD_RUEDA);
+      setZoom((actual: number): number => Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, actual * factor)));
+    };
+    marco.addEventListener("wheel", alRodar, { passive: false });
+    return (): void => {
+      observador.disconnect();
+      marco.removeEventListener("wheel", alRodar);
+    };
   }, []);
 
-  /** Recalcula manijas y nodos a partir de lo que hay dibujado ahora mismo. */
+  useImperativeHandle(
+    ref,
+    (): LienzoApi => ({
+      medir: (rutas: readonly string[]): GeometriaElemento[] => {
+        const raiz: Element | null = raizRef.current;
+        if (!raiz) {
+          return [];
+        }
+        return rutas.flatMap((ruta: string): GeometriaElemento[] => {
+          const elemento: Element | null = elementoVivo(raiz, ruta);
+          const padre: Matriz | null = matrizPantalla(elemento?.parentElement ?? null);
+          const caja: Rect | null = elemento ? cajaPantalla(elemento) : null;
+          return elemento && padre && caja ? [{ ruta, caja, padre }] : [];
+        });
+      },
+      documento: (): Matriz | null => matrizPantalla(raizRef.current),
+      cajaDocumento: (): Rect | null => (raizRef.current ? cajaPantalla(raizRef.current) : null),
+    }),
+    [],
+  );
+
+  /** Pasa de coordenadas de la ventana a las del dibujo en pantalla (el capa de ayudas). */
+  const aLocal = useCallback((): ((punto: Punto) => Punto) => {
+    const base: DOMRect | undefined = contenidoRef.current?.getBoundingClientRect();
+    return (punto: Punto): Punto => ({ x: punto.x - (base?.left ?? 0), y: punto.y - (base?.top ?? 0) });
+  }, []);
+
+  /** Cuadrícula en pantalla (coordenadas de la ventana), o `null` si está apagada. */
+  const rejillaPantalla = useCallback((): Rejilla | null => {
+    const pantallaRaiz: Matriz | null = matrizPantalla(raizRef.current);
+    if (!ajuste.rejilla || !pantallaRaiz || !(ajuste.pasoRejilla > 0)) {
+      return null;
+    }
+    return {
+      origen: aplicar(pantallaRaiz, { x: 0, y: 0 }),
+      paso: { x: Math.abs(pantallaRaiz.a) * ajuste.pasoRejilla, y: Math.abs(pantallaRaiz.d) * ajuste.pasoRejilla },
+    };
+  }, [ajuste.rejilla, ajuste.pasoRejilla]);
+
+  /** Recalcula manijas, contornos y nodos a partir de lo que hay dibujado ahora mismo. */
   const medir = useCallback((): void => {
     const raiz: Element | null = raizRef.current;
     const contenido: HTMLDivElement | null = contenidoRef.current;
@@ -261,48 +479,69 @@ export function LienzoSvg({
       setGeometria(GEOMETRIA_VACIA);
       return;
     }
-    const base: DOMRect = contenido.getBoundingClientRect();
-    const local = (punto: Punto): Punto => ({ x: punto.x - base.left, y: punto.y - base.top });
+    const local: (punto: Punto) => Punto = aLocal();
+    const rutas: string[] = claveSeleccion === "" ? [] : claveSeleccion.split("|");
     let marco: MarcoSeleccion | null = null;
+    let contornos: Punto[][] = [];
     let nodos: NodoVisible[] = [];
-    const elemento: Element | null = seleccion !== null ? elementoVivo(raiz, seleccion) : null;
-    const pantalla: Matriz | null = matrizPantalla(elemento);
-    const caja: Rect | null = elemento ? cajaDe(elemento) : null;
-    if (elemento && pantalla && caja) {
-      const enContenido = (punto: Punto): Punto => local(aplicar(pantalla, punto));
-      if (herramienta === "nodos" && editableEnNodos(elemento)) {
-        nodos = nodosDeTrazado(leerGeometria(elemento) ?? [], nodo?.indice ?? null).map(
-          (visible: NodoVisible): NodoVisible => ({
-            ...visible,
-            punto: enContenido(visible.punto),
-            anclas: visible.anclas.map(enContenido),
-          }),
-        );
-      } else if (herramienta === "seleccionar") {
-        const arriba: Punto = enContenido(puntoDeManija(caja, { x: 0, y: -1 }));
-        const abajo: Punto = enContenido(puntoDeManija(caja, { x: 0, y: 1 }));
-        const largo: number = distancia(arriba, abajo);
-        const direccion: Punto =
-          largo > 0.001 ? { x: (arriba.x - abajo.x) / largo, y: (arriba.y - abajo.y) / largo } : { x: 0, y: -1 };
-        marco = {
-          esquinas: [
-            { x: caja.x, y: caja.y },
-            { x: caja.x + caja.ancho, y: caja.y },
-            { x: caja.x + caja.ancho, y: caja.y + caja.alto },
-            { x: caja.x, y: caja.y + caja.alto },
-          ].map(enContenido),
-          manijas: MANIJAS.map((manija: Manija) => ({ manija, punto: enContenido(puntoDeManija(caja, manija)) })),
-          baseGiro: arriba,
-          giro: { x: arriba.x + direccion.x * SEPARACION_GIRO, y: arriba.y + direccion.y * SEPARACION_GIRO },
-        };
+    const elementos: Element[] = rutas
+      .map((ruta: string) => elementoVivo(raiz, ruta))
+      .filter((elemento: Element | null): elemento is Element => elemento !== null);
+    const marcoDe = (caja: Rect, enContenido: (punto: Punto) => Punto): MarcoSeleccion => {
+      const arriba: Punto = enContenido(puntoDeManija(caja, { x: 0, y: -1 }));
+      const abajo: Punto = enContenido(puntoDeManija(caja, { x: 0, y: 1 }));
+      const largo: number = distancia(arriba, abajo);
+      const direccion: Punto =
+        largo > 0.001 ? { x: (arriba.x - abajo.x) / largo, y: (arriba.y - abajo.y) / largo } : { x: 0, y: -1 };
+      return {
+        esquinas: esquinasDe(caja).map(enContenido),
+        manijas: MANIJAS.map((manija: Manija) => ({ manija, punto: enContenido(puntoDeManija(caja, manija)) })),
+        baseGiro: arriba,
+        giro: { x: arriba.x + direccion.x * SEPARACION_GIRO, y: arriba.y + direccion.y * SEPARACION_GIRO },
+      };
+    };
+    if (elementos.length === 1) {
+      const elemento: Element = elementos[0];
+      const pantalla: Matriz | null = matrizPantalla(elemento);
+      const caja: Rect | null = cajaDe(elemento);
+      if (pantalla && caja) {
+        const enContenido = (punto: Punto): Punto => local(aplicar(pantalla, punto));
+        if (herramienta === "nodos" && editableEnNodos(elemento)) {
+          nodos = nodosDeTrazado(leerGeometria(elemento) ?? [], nodo?.indice ?? null).map(
+            (visible: NodoVisible): NodoVisible => ({
+              ...visible,
+              punto: enContenido(visible.punto),
+              anclas: visible.anclas.map(enContenido),
+            }),
+          );
+        } else if (herramienta === "seleccionar") {
+          marco = marcoDe(caja, enContenido);
+        }
+      }
+    } else if (elementos.length > 1 && herramienta === "seleccionar") {
+      contornos = elementos.flatMap((elemento: Element): Punto[][] => {
+        const pantalla: Matriz | null = matrizPantalla(elemento);
+        const caja: Rect | null = cajaDe(elemento);
+        return pantalla && caja ? [esquinasDe(caja).map((punto: Punto) => local(aplicar(pantalla, punto)))] : [];
+      });
+      const union: Rect | null = unirCajas(
+        elementos.map(cajaPantalla).filter((caja: Rect | null): caja is Rect => caja !== null),
+      );
+      if (union) {
+        marco = marcoDe(union, local);
       }
     }
     const pantallaRaiz: Matriz | null = matrizPantalla(raiz);
     const pluma: Punto[] = pantallaRaiz
       ? plumaRef.current.nodos.map((nodoPluma: NodoPluma) => local(aplicar(pantallaRaiz, nodoPluma.punto)))
       : [];
-    setGeometria({ marco, nodos, seleccionado: nodo?.indice ?? null, pluma });
-  }, [seleccion, nodo, herramienta]);
+    const enPantalla: Rejilla | null = rejillaPantalla();
+    const rejilla: RejillaVisible | null =
+      enPantalla && enPantalla.paso.x >= PASO_MINIMO_REJILLA && enPantalla.paso.y >= PASO_MINIMO_REJILLA
+        ? { origen: local(enPantalla.origen), paso: enPantalla.paso }
+        : null;
+    setGeometria({ marco, contornos, nodos, seleccionado: nodo?.indice ?? null, pluma, rejilla });
+  }, [claveSeleccion, nodo, herramienta, aLocal, rejillaPantalla]);
 
   /** Vuelve a dibujar el SVG cuando cambia el texto o el tamaño de la vista. */
   useLayoutEffect(() => {
@@ -340,17 +579,44 @@ export function LienzoSvg({
     medir();
   }, [medir, texto, anchoVista, altoVista]);
 
-  /** Informa del estilo calculado del elemento seleccionado (solo si cambia). */
+  /** Informa del estilo del principal y de las medidas de la selección (solo si cambian). */
   useLayoutEffect(() => {
     const raiz: Element | null = raizRef.current;
-    const elemento: Element | null = raiz && seleccion !== null ? elementoVivo(raiz, seleccion) : null;
+    const elemento: Element | null = raiz && principal !== null ? elementoVivo(raiz, principal) : null;
     const estilo: EstiloSeleccion | null = elemento ? estiloDe(elemento) : null;
-    const clave: string = JSON.stringify(estilo);
-    if (clave !== estiloEmitidoRef.current) {
-      estiloEmitidoRef.current = clave;
+    const claveEstilo: string = JSON.stringify(estilo);
+    if (claveEstilo !== estiloEmitidoRef.current) {
+      estiloEmitidoRef.current = claveEstilo;
       onEstilo(estilo);
     }
-  }, [texto, seleccion, onEstilo]);
+    let medidas: Medidas | null = null;
+    const pantallaRaiz: Matriz | null = matrizPantalla(raiz);
+    if (raiz && pantallaRaiz && claveSeleccion !== "") {
+      const elementos: Element[] = claveSeleccion
+        .split("|")
+        .map((ruta: string) => elementoVivo(raiz, ruta))
+        .filter((vivo: Element | null): vivo is Element => vivo !== null);
+      const union: Rect | null = unirCajas(
+        elementos.map(cajaPantalla).filter((caja: Rect | null): caja is Rect => caja !== null),
+      );
+      if (union) {
+        const caja: Rect = cajaEnSistema(union, invertir(pantallaRaiz));
+        const pantalla: Matriz | null = elementos.length === 1 ? matrizPantalla(elementos[0]) : null;
+        medidas = {
+          x: redondear(caja.x),
+          y: redondear(caja.y),
+          ancho: redondear(caja.ancho),
+          alto: redondear(caja.alto),
+          giro: pantalla ? redondear(giroDeMatriz(multiplicar(invertir(pantallaRaiz), pantalla))) : 0,
+        };
+      }
+    }
+    const claveMedidas: string = JSON.stringify(medidas);
+    if (claveMedidas !== medidasEmitidasRef.current) {
+      medidasEmitidasRef.current = claveMedidas;
+      onMedidas(medidas);
+    }
+  }, [texto, principal, claveSeleccion, onEstilo, onMedidas, anchoVista]);
 
   const rutaBajoPuntero = (punto: Punto): string | null => {
     const raiz: Element | null = raizRef.current;
@@ -364,7 +630,7 @@ export function LienzoSvg({
       }
       // Un clic en un <tspan> selecciona su <text>.
       const objetivo: Element = encontrado.closest("text") ?? encontrado;
-      if (objetivo.closest(`[${ATRIBUTO_BLOQUEO}="true"]`)) {
+      if (estaBloqueado(objetivo)) {
         continue;
       }
       const ruta: string | null = objetivo.getAttribute(ATRIBUTO_RUTA);
@@ -375,12 +641,70 @@ export function LienzoSvg({
     return null;
   };
 
+  /**
+   * Bordes y centros de los objetos visibles (y del dibujo) más los nodos de los trazados,
+   * sin contar `excluidos` ni lo que los contiene o está dentro de ellos.
+   */
+  const crearAjustador = (excluidos: readonly Element[], conNodos: boolean): Ajustador | null => {
+    const raiz: Element | null = raizRef.current;
+    const rejilla: Rejilla | null = rejillaPantalla();
+    if (!raiz || (!ajuste.guias && !rejilla)) {
+      return null;
+    }
+    const destinos: DestinosAjuste = { xs: [], ys: [] };
+    const anadir = (lineas: DestinosAjuste): void => {
+      destinos.xs.push(...lineas.xs);
+      destinos.ys.push(...lineas.ys);
+    };
+    if (ajuste.guias) {
+      const lienzo: Rect | null = cajaPantalla(raiz);
+      if (lienzo) {
+        anadir(lineasDeCaja(lienzo));
+      }
+      let restantes: number = MAXIMO_DESTINOS;
+      for (const elemento of Array.from(raiz.querySelectorAll(`[${ATRIBUTO_RUTA}]`))) {
+        if (restantes <= 0) {
+          break;
+        }
+        const relacionado: boolean = excluidos.some(
+          (excluido: Element) => excluido === elemento || excluido.contains(elemento) || elemento.contains(excluido),
+        );
+        if (relacionado || !esGrafico(elemento) || elemento.closest(SELECTOR_DEFINICIONES)) {
+          continue;
+        }
+        const caja: Rect | null = cajaPantalla(elemento);
+        if (!caja) {
+          continue;
+        }
+        anadir(lineasDeCaja(caja));
+        restantes -= 1;
+        const pantalla: Matriz | null = conNodos && editableEnNodos(elemento) ? matrizPantalla(elemento) : null;
+        if (pantalla) {
+          for (const visible of nodosDeTrazado(leerGeometria(elemento) ?? [], null)) {
+            const punto: Punto = aplicar(pantalla, visible.punto);
+            destinos.xs.push(punto.x);
+            destinos.ys.push(punto.y);
+            restantes -= 1;
+          }
+        }
+      }
+    }
+    return { destinos, rejilla };
+  };
+
+  /** Muestra las guías del ajuste (vienen en coordenadas de la ventana). */
+  const mostrarGuias = (guias: Guias): void => {
+    const local: (punto: Punto) => Punto = aLocal();
+    const enLocal: Punto = local({ x: guias.x ?? 0, y: guias.y ?? 0 });
+    setAyudas({ guias: { x: guias.x === null ? null : enLocal.x, y: guias.y === null ? null : enLocal.y }, recuadro: null });
+  };
+
   const crear = (etiqueta: string, atributos: Record<string, string>, contenido?: string): void => {
     const { texto: nuevo, resultado } = modificarSvg(texto, (raiz: Element): string =>
       crearElemento(raiz, etiqueta, atributos, contenido),
     );
     onCambiar(nuevo);
-    onSeleccionar(resultado);
+    onSeleccionar([resultado]);
     onHerramienta("seleccionar");
   };
 
@@ -494,21 +818,61 @@ export function LienzoSvg({
     };
   };
 
+  /** Empieza a mover (o a escalar o girar varios) con una transformación común en pantalla. */
+  const iniciarGrupo = (modo: OperacionGrupo["modo"], rutas: readonly string[], inicio: Punto, manija: Manija): void => {
+    const raiz: Element | null = raizRef.current;
+    if (!raiz) {
+      return;
+    }
+    const objetivos: Objetivo[] = rutas.flatMap((ruta: string): Objetivo[] => {
+      const elemento: Element | null = elementoVivo(raiz, ruta);
+      const padre: Matriz | null = matrizPantalla(elemento?.parentElement ?? null);
+      return elemento && padre ? [{ ruta, elemento, transform: leerTransform(elemento), padre }] : [];
+    });
+    const caja: Rect | null = unirCajas(
+      objetivos.map((objetivo: Objetivo) => cajaPantalla(objetivo.elemento)).filter((rect: Rect | null): rect is Rect => rect !== null),
+    );
+    if (objetivos.length === 0 || !caja) {
+      return;
+    }
+    operacionRef.current = {
+      tipo: "grupo",
+      modo,
+      objetivos,
+      inicio,
+      caja,
+      manija,
+      ajustador:
+        modo === "mover"
+          ? crearAjustador(
+              objetivos.map((objetivo: Objetivo) => objetivo.elemento),
+              true,
+            )
+          : null,
+      resultado: null,
+    };
+  };
+
   const pulsarManija = (evento: EventoPuntero<SVGElement>, modo: "escalar" | "girar", manija: Manija): void => {
-    if (seleccion === null || evento.button !== 0) {
+    if (seleccion.length === 0 || evento.button !== 0) {
       return;
     }
     evento.stopPropagation();
     capturar(evento);
-    iniciarTransformacion(modo, seleccion, { x: evento.clientX, y: evento.clientY }, manija);
+    const inicio: Punto = { x: evento.clientX, y: evento.clientY };
+    if (unica !== null) {
+      iniciarTransformacion(modo, unica, inicio, manija);
+    } else {
+      iniciarGrupo(modo, seleccion, inicio, manija);
+    }
   };
 
   const pulsarNodo = (evento: EventoPuntero<SVGElement>, ref: RefNodo): void => {
     const raiz: Element | null = raizRef.current;
-    const elemento: Element | null = raiz && seleccion !== null ? elementoVivo(raiz, seleccion) : null;
+    const elemento: Element | null = raiz && unica !== null ? elementoVivo(raiz, unica) : null;
     const pantalla: Matriz | null = matrizPantalla(elemento);
     const comandos: Comando[] | null = elemento ? leerGeometria(elemento) : null;
-    if (seleccion === null || !elemento || !pantalla || !comandos || evento.button !== 0) {
+    if (unica === null || !elemento || !pantalla || !comandos || evento.button !== 0) {
       return;
     }
     evento.stopPropagation();
@@ -516,7 +880,16 @@ export function LienzoSvg({
     if (ref.parte === "punto") {
       onNodo(ref);
     }
-    operacionRef.current = { tipo: "nodo", ruta: seleccion, elemento, comandos, ref, inversa: invertir(pantalla), resultado: null };
+    operacionRef.current = {
+      tipo: "nodo",
+      ruta: unica,
+      elemento,
+      comandos,
+      ref,
+      inversa: invertir(pantalla),
+      ajustador: crearAjustador([elemento], true),
+      resultado: null,
+    };
   };
 
   const pulsarPluma = (punto: Punto, pantallaRaiz: Matriz): void => {
@@ -533,6 +906,41 @@ export function LienzoSvg({
     actualizarPluma();
   };
 
+  /** Ajusta el punto si hay ajustador y no se pulsa Alt (que lo desactiva al momento). */
+  const ajustado = (punto: Punto, ajustador: Ajustador | null, sinAjuste: boolean): Punto => {
+    if (!ajustador || sinAjuste) {
+      setAyudas(SIN_AYUDAS);
+      return punto;
+    }
+    const resultado = ajustarPunto(punto, ajustador.destinos, ajustador.rejilla);
+    mostrarGuias(resultado.guias);
+    return resultado.punto;
+  };
+
+  const pulsarSeleccionar = (evento: EventoPuntero<HTMLDivElement>, punto: Punto): void => {
+    const profunda: string | null = rutaBajoPuntero(punto);
+    if (profunda === null) {
+      operacionRef.current = { tipo: "recuadro", inicio: punto, aditivo: evento.shiftKey, previa: seleccion, arrastrado: false };
+      return;
+    }
+    const ruta: string = evento.ctrlKey || evento.metaKey ? profunda : rutaAlPulsar(profunda, principal);
+    let nueva: readonly string[];
+    if (evento.shiftKey) {
+      nueva = alternarEnSeleccion(seleccion, ruta);
+      onSeleccionar([...nueva]);
+      if (!nueva.includes(ruta)) {
+        return;
+      }
+    } else if (seleccion.includes(ruta)) {
+      // Pulsar uno de los ya elegidos permite arrastrar todos juntos.
+      nueva = seleccion;
+    } else {
+      nueva = [ruta];
+      onSeleccionar([ruta]);
+    }
+    iniciarGrupo("mover", nueva, punto, MANIJAS[0]);
+  };
+
   const alPulsar = (evento: EventoPuntero<HTMLDivElement>): void => {
     const raiz: Element | null = raizRef.current;
     const pantallaRaiz: Matriz | null = matrizPantalla(raiz);
@@ -542,31 +950,22 @@ export function LienzoSvg({
     const punto: Punto = { x: evento.clientX, y: evento.clientY };
     capturar(evento);
     switch (herramienta) {
-      case "seleccionar": {
-        const profunda: string | null = rutaBajoPuntero(punto);
-        if (profunda === null) {
-          onSeleccionar(null);
-          return;
-        }
-        const ruta: string = evento.ctrlKey || evento.metaKey ? profunda : rutaAlPulsar(profunda, seleccion);
-        if (ruta !== seleccion) {
-          onSeleccionar(ruta);
-        }
-        iniciarTransformacion("mover", ruta, punto, MANIJAS[0]);
+      case "seleccionar":
+        pulsarSeleccionar(evento, punto);
         return;
-      }
       case "nodos": {
         const profunda: string | null = rutaBajoPuntero(punto);
         if (profunda === null && nodo === null) {
-          onSeleccionar(null);
-        } else if (profunda !== null && profunda !== seleccion) {
-          onSeleccionar(profunda);
+          onSeleccionar([]);
+        } else if (profunda !== null && profunda !== unica) {
+          onSeleccionar([profunda]);
         }
         onNodo(null);
         return;
       }
       case "texto": {
-        const posicion: Punto = aplicar(invertir(pantallaRaiz), punto);
+        const posicion: Punto = aplicar(invertir(pantallaRaiz), ajustado(punto, crearAjustador([], true), evento.altKey));
+        setAyudas(SIN_AYUDAS);
         crear(
           "text",
           {
@@ -585,22 +984,90 @@ export function LienzoSvg({
         return;
       default: {
         const forma: FormaDibujable = herramienta;
+        const ajustador: Ajustador | null = crearAjustador([], true);
+        const origen: Punto = ajustado(punto, ajustador, evento.altKey);
         const elemento: Element = document.createElementNS(ESPACIO_SVG, ETIQUETA_FORMA[forma]);
         Object.entries(atributosDeEstilo(estiloNuevo, forma === "linea" ? "linea" : "cerrada")).forEach(
           ([nombre, valor]: [string, string]) => elemento.setAttribute(nombre, valor),
         );
         raiz.appendChild(elemento);
         const inversa: Matriz = invertir(pantallaRaiz);
-        operacionRef.current = { tipo: "forma", forma, elemento, origen: aplicar(inversa, punto), inicio: punto, inversa, atributos: null };
+        operacionRef.current = {
+          tipo: "forma",
+          forma,
+          elemento,
+          origen: aplicar(inversa, origen),
+          inicio: punto,
+          inversa,
+          ajustador,
+          atributos: null,
+        };
       }
     }
   };
 
+  /** Aplica la transformación en pantalla `matriz` a todos los objetivos (solo en el dibujo). */
+  const aplicarGrupo = (operacion: OperacionGrupo, matriz: Matriz): void => {
+    operacion.resultado = matriz;
+    for (const objetivo of operacion.objetivos) {
+      fijarTransform(objetivo.elemento, matrizEnPadre(objetivo.padre, matriz, objetivo.transform));
+    }
+    medir();
+  };
+
+  const moverGrupo = (operacion: OperacionGrupo, evento: EventoPuntero<HTMLDivElement>, punto: Punto): void => {
+    if (operacion.modo === "escalar") {
+      aplicarGrupo(operacion, escalarTransform(IDENTIDAD, operacion.caja, operacion.manija, punto, evento.shiftKey));
+      return;
+    }
+    if (operacion.modo === "girar") {
+      aplicarGrupo(operacion, girarTransform(IDENTIDAD, IDENTIDAD, operacion.caja, operacion.inicio, punto, evento.shiftKey));
+      return;
+    }
+    let delta: Punto = { x: punto.x - operacion.inicio.x, y: punto.y - operacion.inicio.y };
+    if (operacion.resultado === null && Math.hypot(delta.x, delta.y) < DISTANCIA_ARRASTRE) {
+      return;
+    }
+    // Con Mayús solo en horizontal o en vertical.
+    if (evento.shiftKey) {
+      delta = Math.abs(delta.x) >= Math.abs(delta.y) ? { x: delta.x, y: 0 } : { x: 0, y: delta.y };
+    }
+    if (operacion.ajustador && !evento.altKey) {
+      const resultado = ajustarCaja(operacion.caja, delta, operacion.ajustador.destinos, operacion.ajustador.rejilla);
+      // Con Mayús, el eje bloqueado no se ajusta.
+      delta = evento.shiftKey
+        ? { x: delta.x === 0 ? 0 : resultado.delta.x, y: delta.y === 0 ? 0 : resultado.delta.y }
+        : resultado.delta;
+      mostrarGuias(resultado.guias);
+    } else {
+      setAyudas(SIN_AYUDAS);
+    }
+    aplicarGrupo(operacion, traslacion(delta.x, delta.y));
+  };
+
+  const moverRecuadro = (operacion: OperacionRecuadro, punto: Punto): void => {
+    if (!operacion.arrastrado && distancia(punto, operacion.inicio) < DISTANCIA_ARRASTRE) {
+      return;
+    }
+    operacion.arrastrado = true;
+    const local: (punto: Punto) => Punto = aLocal();
+    const a: Punto = local(operacion.inicio);
+    const b: Punto = local(punto);
+    setAyudas({
+      guias: SIN_GUIAS,
+      recuadro: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), ancho: Math.abs(b.x - a.x), alto: Math.abs(b.y - a.y) },
+    });
+  };
+
   const alMover = (evento: EventoPuntero<HTMLDivElement>): void => {
     const punto: Punto = { x: evento.clientX, y: evento.clientY };
+    const pantallaRaiz: Matriz | null = matrizPantalla(raizRef.current);
+    if (pantallaRaiz && coordenadasRef.current) {
+      const usuario: Punto = aplicar(invertir(pantallaRaiz), punto);
+      coordenadasRef.current.textContent = `X ${Math.round(usuario.x)}  Y ${Math.round(usuario.y)}`;
+    }
     const operacion: Operacion | null = operacionRef.current;
     if (!operacion) {
-      const pantallaRaiz: Matriz | null = matrizPantalla(raizRef.current);
       if (herramienta === "pluma" && plumaRef.current.nodos.length > 0 && pantallaRaiz) {
         plumaRef.current.cursor = aplicar(invertir(pantallaRaiz), punto);
         actualizarPluma();
@@ -609,13 +1076,7 @@ export function LienzoSvg({
     }
     switch (operacion.tipo) {
       case "transformar": {
-        if (operacion.modo === "mover") {
-          const delta: Punto = { x: punto.x - operacion.inicio.x, y: punto.y - operacion.inicio.y };
-          if (operacion.resultado === null && Math.hypot(delta.x, delta.y) < DISTANCIA_ARRASTRE) {
-            return;
-          }
-          operacion.resultado = moverTransform(operacion.transform, operacion.padre, delta);
-        } else if (operacion.modo === "escalar") {
+        if (operacion.modo === "escalar") {
           operacion.resultado = escalarTransform(
             operacion.transform,
             operacion.caja,
@@ -637,17 +1098,25 @@ export function LienzoSvg({
         medir();
         return;
       }
+      case "grupo":
+        moverGrupo(operacion, evento, punto);
+        return;
+      case "recuadro":
+        moverRecuadro(operacion, punto);
+        return;
       case "nodo": {
-        operacion.resultado = moverNodo(operacion.comandos, operacion.ref, aplicar(operacion.inversa, punto));
+        const destino: Punto = ajustado(punto, operacion.ajustador, evento.altKey);
+        operacion.resultado = moverNodo(operacion.comandos, operacion.ref, aplicar(operacion.inversa, destino));
         escribirGeometria(operacion.elemento, operacion.resultado);
         medir();
         return;
       }
       case "forma": {
+        const destino: Punto = ajustado(punto, operacion.ajustador, evento.altKey);
         const atributos: Record<string, string> = atributosDeForma(
           operacion.forma,
           operacion.origen,
-          aplicar(operacion.inversa, punto),
+          aplicar(operacion.inversa, destino),
           evento.shiftKey,
         );
         operacion.atributos = atributos;
@@ -664,9 +1133,25 @@ export function LienzoSvg({
     }
   };
 
+  /** Elementos que toca el recuadro, al nivel de la selección actual (o de primer nivel). */
+  const tocadosPorRecuadro = (recuadro: Rect): string[] => {
+    const raiz: Element | null = raizRef.current;
+    const contexto: string = principal === null ? RUTA_RAIZ : (rutaPadre(principal) ?? RUTA_RAIZ);
+    const padre: Element | null = raiz ? elementoVivo(raiz, contexto) : null;
+    if (!padre) {
+      return [];
+    }
+    return Array.from(padre.children).flatMap((hijo: Element): string[] => {
+      const ruta: string | null = hijo.getAttribute(ATRIBUTO_RUTA);
+      const caja: Rect | null = esGrafico(hijo) && !estaBloqueado(hijo) ? cajaPantalla(hijo) : null;
+      return ruta && caja && seCruzan(caja, recuadro) ? [ruta] : [];
+    });
+  };
+
   const alSoltar = (evento: EventoPuntero<HTMLDivElement>): void => {
     const operacion: Operacion | null = operacionRef.current;
     operacionRef.current = null;
+    setAyudas(SIN_AYUDAS);
     if (marcoRef.current?.hasPointerCapture(evento.pointerId)) {
       marcoRef.current.releasePointerCapture(evento.pointerId);
     }
@@ -678,6 +1163,38 @@ export function LienzoSvg({
         const resultado: Matriz | null = operacion.resultado;
         if (resultado) {
           onCambiar(modificarElemento(texto, operacion.ruta, (elemento: Element): void => fijarTransform(elemento, resultado)));
+        }
+        return;
+      }
+      case "grupo": {
+        const resultado: Matriz | null = operacion.resultado;
+        if (resultado) {
+          onCambiar(
+            modificarSvg(texto, (raiz: Element): void => {
+              for (const objetivo of operacion.objetivos) {
+                const elemento: Element | null = elementoEnRuta(raiz, objetivo.ruta);
+                if (elemento) {
+                  fijarTransform(elemento, matrizEnPadre(objetivo.padre, resultado, objetivo.transform));
+                }
+              }
+            }).texto,
+          );
+        }
+        return;
+      }
+      case "recuadro": {
+        if (operacion.arrastrado) {
+          const fin: Punto = { x: evento.clientX, y: evento.clientY };
+          const recuadro: Rect = {
+            x: Math.min(operacion.inicio.x, fin.x),
+            y: Math.min(operacion.inicio.y, fin.y),
+            ancho: Math.abs(fin.x - operacion.inicio.x),
+            alto: Math.abs(fin.y - operacion.inicio.y),
+          };
+          const tocados: string[] = tocadosPorRecuadro(recuadro);
+          onSeleccionar(operacion.aditivo ? normalizarSeleccion([...operacion.previa, ...tocados]) : tocados);
+        } else if (!operacion.aditivo) {
+          onSeleccionar([]);
         }
         return;
       }
@@ -708,8 +1225,11 @@ export function LienzoSvg({
   const alCancelar = (): void => {
     const operacion: Operacion | null = operacionRef.current;
     operacionRef.current = null;
+    setAyudas(SIN_AYUDAS);
     if (operacion?.tipo === "transformar") {
       fijarTransform(operacion.elemento, operacion.transform);
+    } else if (operacion?.tipo === "grupo") {
+      operacion.objetivos.forEach((objetivo: Objetivo) => fijarTransform(objetivo.elemento, objetivo.transform));
     } else if (operacion?.tipo === "nodo") {
       escribirGeometria(operacion.elemento, operacion.comandos);
     } else if (operacion?.tipo === "forma") {
@@ -730,13 +1250,13 @@ export function LienzoSvg({
     if (profunda === null) {
       return;
     }
-    const dentro: string | null = rutaAlEntrar(profunda, seleccion);
+    const dentro: string | null = rutaAlEntrar(profunda, unica);
     if (dentro !== null) {
-      onSeleccionar(dentro);
+      onSeleccionar([dentro]);
       return;
     }
     const raiz: Element | null = raizRef.current;
-    const elemento: Element | null = raiz && seleccion !== null ? elementoVivo(raiz, seleccion) : null;
+    const elemento: Element | null = raiz && unica !== null ? elementoVivo(raiz, unica) : null;
     if (elemento && (editableEnNodos(elemento) || convertibleEnTrazado(elemento))) {
       onHerramienta("nodos");
     }
@@ -748,25 +1268,35 @@ export function LienzoSvg({
     );
   };
 
-  const { marco, nodos, pluma } = geometria;
+  const { marco, contornos, nodos, pluma, rejilla } = geometria;
+  const { guias, recuadro } = ayudas;
 
   return (
-    <div className="relative">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div
         ref={marcoRef}
         onPointerDown={alPulsar}
         onPointerMove={alMover}
         onPointerUp={alSoltar}
         onPointerCancel={alCancelar}
+        onPointerLeave={(): void => {
+          if (coordenadasRef.current) {
+            coordenadasRef.current.textContent = "";
+          }
+        }}
         onDoubleClick={alDobleClic}
-        className="h-[calc(100dvh-13rem)] min-h-[420px] touch-none select-none overflow-auto rounded-2xl border border-black/[.08] bg-zinc-100 dark:border-white/[.145] dark:bg-zinc-900"
+        className="lienzo-fondo min-h-0 flex-1 touch-none select-none overflow-auto"
         style={{ cursor: CURSOR_HERRAMIENTA[herramienta] }}
       >
         <div
           className="flex items-center justify-center"
           style={{ minWidth: "100%", minHeight: "100%", width: "max-content", padding: MARGEN_LIENZO }}
         >
-          <div ref={contenidoRef} className="relative shrink-0" style={{ ...FONDO_CUADROS, width: anchoVista, height: altoVista }}>
+          <div
+            ref={contenidoRef}
+            className="relative shrink-0 shadow-[0_1px_3px_rgba(0,0,0,.12),0_8px_24px_rgba(0,0,0,.08)]"
+            style={{ ...FONDO_CUADROS, width: anchoVista, height: altoVista }}
+          >
             <div ref={anfitrionRef} className="absolute inset-0" />
             <svg
               className="pointer-events-none absolute inset-0 overflow-visible"
@@ -774,6 +1304,38 @@ export function LienzoSvg({
               height={altoVista}
               aria-hidden="true"
             >
+              {rejilla && (
+                <>
+                  <defs>
+                    <pattern
+                      id="rejilla-lienzo"
+                      patternUnits="userSpaceOnUse"
+                      x={rejilla.origen.x}
+                      y={rejilla.origen.y}
+                      width={rejilla.paso.x}
+                      height={rejilla.paso.y}
+                    >
+                      <path
+                        d={`M ${rejilla.paso.x} 0 L 0 0 0 ${rejilla.paso.y}`}
+                        fill="none"
+                        stroke="rgba(79,70,229,.18)"
+                        strokeWidth={1}
+                      />
+                    </pattern>
+                  </defs>
+                  <rect width={anchoVista} height={altoVista} fill="url(#rejilla-lienzo)" />
+                </>
+              )}
+              {contornos.map((esquinas: Punto[], indice: number) => (
+                <polygon
+                  key={`c${indice}`}
+                  points={esquinas.map((punto: Punto) => `${punto.x},${punto.y}`).join(" ")}
+                  fill="none"
+                  stroke={COLOR_GUIA}
+                  strokeOpacity={0.6}
+                  strokeWidth={1}
+                />
+              ))}
               {marco && (
                 <g>
                   <polygon
@@ -781,6 +1343,7 @@ export function LienzoSvg({
                     fill="none"
                     stroke={COLOR_GUIA}
                     strokeWidth={1}
+                    strokeDasharray={seleccion.length > 1 ? "4 3" : undefined}
                   />
                   <line x1={marco.baseGiro.x} y1={marco.baseGiro.y} x2={marco.giro.x} y2={marco.giro.y} stroke={COLOR_GUIA} />
                   <circle
@@ -867,39 +1430,84 @@ export function LienzoSvg({
                   stroke={COLOR_GUIA}
                 />
               ))}
+              {guias.x !== null && (
+                <line x1={guias.x} y1={-ALCANCE_GUIA} x2={guias.x} y2={altoVista + ALCANCE_GUIA} stroke={COLOR_AJUSTE} strokeWidth={1} />
+              )}
+              {guias.y !== null && (
+                <line x1={-ALCANCE_GUIA} y1={guias.y} x2={anchoVista + ALCANCE_GUIA} y2={guias.y} stroke={COLOR_AJUSTE} strokeWidth={1} />
+              )}
+              {recuadro && (
+                <rect
+                  x={recuadro.x}
+                  y={recuadro.y}
+                  width={recuadro.ancho}
+                  height={recuadro.alto}
+                  fill="rgba(79,70,229,.08)"
+                  stroke={COLOR_GUIA}
+                  strokeDasharray="4 3"
+                />
+              )}
             </svg>
           </div>
         </div>
       </div>
-      <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-black/[.08] bg-background p-1 text-[13px] text-zinc-700 shadow-sm dark:border-white/[.145] dark:text-zinc-300">
-        <button
-          type="button"
-          aria-label="Alejar"
-          title="Alejar"
-          onClick={(): void => cambiarZoom(1 / PASO_ZOOM)}
-          className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/[.05] dark:hover:bg-white/[.08]"
-        >
-          <Icono nombre="menos" tamano={16} />
-        </button>
-        <span className="w-12 text-center tabular-nums">{Math.round(escalaAjuste * zoom * 100)} %</span>
-        <button
-          type="button"
-          aria-label="Acercar"
-          title="Acercar"
-          onClick={(): void => cambiarZoom(PASO_ZOOM)}
-          className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/[.05] dark:hover:bg-white/[.08]"
-        >
-          <Icono nombre="mas" tamano={16} />
-        </button>
-        <button
-          type="button"
-          aria-label="Ajustar a la ventana"
-          title="Ajustar a la ventana"
-          onClick={(): void => cambiarZoom(null)}
-          className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/[.05] dark:hover:bg-white/[.08]"
-        >
-          <Icono nombre="ajustar" tamano={16} />
-        </button>
+      <div className="flex h-8 shrink-0 items-center gap-1 border-t border-black/[.08] bg-background px-2 text-[11px] text-zinc-600 dark:border-white/[.1] dark:text-zinc-400">
+        <span ref={coordenadasRef} className="w-28 tabular-nums" />
+        <span className="hidden sm:inline">
+          {seleccion.length > 1 ? `${seleccion.length} seleccionados` : ""}
+        </span>
+        <div className="ml-auto flex items-center gap-0.5">
+          <BotonBarra
+            etiqueta="Guías inteligentes (Alt al arrastrar: sin ajuste)"
+            activo={ajuste.guias}
+            onClick={(): void => onAjuste({ ...ajuste, guias: !ajuste.guias })}
+          >
+            <Icono nombre="iman" tamano={14} />
+          </BotonBarra>
+          <BotonBarra
+            etiqueta="Cuadrícula y ajuste a ella"
+            activo={ajuste.rejilla}
+            onClick={(): void => onAjuste({ ...ajuste, rejilla: !ajuste.rejilla })}
+          >
+            <Icono nombre="cuadricula" tamano={14} />
+          </BotonBarra>
+          {ajuste.rejilla && (
+            <label className="flex items-center gap-1" title="Paso de la cuadrícula (unidades del dibujo)">
+              <input
+                type="number"
+                min={0.1}
+                step="any"
+                aria-label="Paso de la cuadrícula"
+                value={ajuste.pasoRejilla}
+                onChange={(evento): void => {
+                  const paso: number = Number(evento.target.value);
+                  if (Number.isFinite(paso) && paso > 0) {
+                    onAjuste({ ...ajuste, pasoRejilla: paso });
+                  }
+                }}
+                className="h-6 w-14 rounded border border-black/[.1] bg-background px-1 tabular-nums dark:border-white/[.15]"
+              />
+            </label>
+          )}
+          <span className="mx-1 h-4 w-px bg-black/[.1] dark:bg-white/[.12]" />
+          <BotonBarra etiqueta="Alejar" onClick={(): void => cambiarZoom(1 / PASO_ZOOM)}>
+            <Icono nombre="menos" tamano={14} />
+          </BotonBarra>
+          <button
+            type="button"
+            title="Ajustar a la ventana"
+            onClick={(): void => cambiarZoom(null)}
+            className="h-6 w-12 rounded text-center tabular-nums hover:bg-black/[.06] dark:hover:bg-white/[.08]"
+          >
+            {Math.round(escalaAjuste * zoom * 100)} %
+          </button>
+          <BotonBarra etiqueta="Acercar (Ctrl + rueda)" onClick={(): void => cambiarZoom(PASO_ZOOM)}>
+            <Icono nombre="mas" tamano={14} />
+          </BotonBarra>
+          <BotonBarra etiqueta="Ajustar a la ventana" onClick={(): void => cambiarZoom(null)}>
+            <Icono nombre="ajustar" tamano={14} />
+          </BotonBarra>
+        </div>
       </div>
     </div>
   );

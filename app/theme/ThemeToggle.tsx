@@ -50,7 +50,12 @@ function getServerPreferenceSnapshot(): ThemePreference {
   return "system";
 }
 
-export function ThemeToggle(): React.JSX.Element {
+interface ThemeToggleProps {
+  /** Versión pequeña en línea, para barras de herramientas (la normal flota arriba a la derecha). */
+  compact?: boolean;
+}
+
+export function ThemeToggle({ compact = false }: ThemeToggleProps): React.JSX.Element {
   const preference = useSyncExternalStore(
     subscribeToPreferenceChanges,
     readStoredPreference,
@@ -76,7 +81,12 @@ export function ThemeToggle(): React.JSX.Element {
     <div
       role="group"
       aria-label="Tema visual"
-      className="fixed top-[22px] right-[22px] z-50 flex overflow-hidden rounded-full border border-black/[.08] bg-background/90 backdrop-blur-sm dark:border-white/[.145]"
+      data-theme-floating={compact ? undefined : ""}
+      className={
+        compact
+          ? "flex shrink-0 overflow-hidden rounded-md border border-black/[.08] dark:border-white/[.12]"
+          : "fixed top-[22px] right-[22px] z-50 flex overflow-hidden rounded-full border border-black/[.08] bg-background/90 backdrop-blur-sm dark:border-white/[.145]"
+      }
     >
       {OPTIONS.map((option) => (
         <button
@@ -84,7 +94,7 @@ export function ThemeToggle(): React.JSX.Element {
           type="button"
           aria-pressed={preference === option.value}
           onClick={() => handleSelect(option.value)}
-          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`${compact ? "px-2 py-1 text-[11px]" : "px-3 py-1.5 text-xs"} font-medium transition-colors ${
             preference === option.value
               ? "bg-foreground text-background"
               : "text-zinc-600 hover:bg-black/[.04] dark:text-zinc-400 dark:hover:bg-white/[.08]"
