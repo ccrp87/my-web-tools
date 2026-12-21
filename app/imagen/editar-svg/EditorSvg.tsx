@@ -496,7 +496,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
         </details>
       </section>
 
-      <aside className="flex min-w-0 flex-col gap-4 rounded-2xl lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto border border-black/[.08] bg-background p-5 dark:border-white/[.145]">
+      <aside className="flex min-w-0 flex-col gap-4 rounded-2xl lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto border border-black/[.08] bg-background p-5 dark:border-white/[.145]">
         {info?.tieneScripts && (
           <p className="rounded-lg bg-amber-50 px-4 py-3 text-[13px] text-amber-800 dark:bg-amber-950 dark:text-amber-300">
             Este SVG contiene scripts o eventos. La vista previa no los ejecuta; «Limpiar» los quita.
