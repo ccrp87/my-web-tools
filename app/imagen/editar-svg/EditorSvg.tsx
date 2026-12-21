@@ -29,6 +29,8 @@ import { aplicarCombinacion, combinarTrazados, etiquetaCombinable, prepararCombi
 import type { Combinacion, OperacionTrazados } from "../lib/svgBuscatrazos";
 import { crearMascara, puedeEnmascararCon, quitarMascara } from "../lib/svgMascaras";
 import type { TipoMascara } from "../lib/svgMascaras";
+import { aplicarVectorizado, calcarImagen, enlaceDeImagen } from "../lib/svgVectorizar";
+import type { ImagenCalcada } from "../lib/svgVectorizar";
 import { desplazamientosAlinear, desplazamientosDistribuir, unirCajas } from "../lib/svgAlineacion";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
 import { extraerColores, reemplazarColor } from "../lib/svgColores";
@@ -229,6 +231,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
   const [opcionesForma, setOpcionesForma] = useState<OpcionesForma>(OPCIONES_FORMA_INICIALES);
   const [cargandoFuente, setCargandoFuente] = useState<string | null>(null);
   const [combinando, setCombinando] = useState<boolean>(false);
+  const [vectorizando, setVectorizando] = useState<boolean>(false);
   /** Texto más reciente, para las operaciones que terminan tras una espera (fuentes, imágenes). */
   const textoRef = useRef<string>(texto);
   useEffect(() => {
@@ -284,6 +287,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     .filter((capa: Capa) => seleccionValida.includes(capa.ruta))
     .sort((a: Capa, b: Capa) => compararRutas(a.ruta, b.ruta))
     .at(-1)?.etiqueta;
+  const vectorizable: boolean = unica !== null && capas.find((capa: Capa) => capa.ruta === unica)?.etiqueta === "image";
   const enmascarable: boolean = seleccionValida.length > 1 && sonHermanas(seleccionValida) && etiquetaArriba !== undefined;
   const mascaras: Readonly<Record<TipoMascara, boolean>> = {
     recorte: enmascarable && puedeEnmascararCon(etiquetaArriba ?? "", "recorte"),
@@ -493,6 +497,48 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
       informarError(error);
     } finally {
       setCombinando(false);
+    }
+  };
+
+  /** Calca la imagen elegida en trazados de `colores` colores (imagetracerjs se carga la primera vez). */
+  const vectorizarSeleccion = async (colores: number): Promise<void> => {
+    const base: string = textoRef.current;
+    const ruta: string | null = unica;
+    if (ruta === null) {
+      return;
+    }
+    setVectorizando(true);
+    try {
+      const { resultado: url } = modificarSvg(base, (raiz: Element): string | null => {
+        const imagen: Element | null = elementoEnRuta(raiz, ruta);
+        return imagen ? enlaceDeImagen(imagen) : null;
+      });
+      if (!url) {
+        throw new Error("La imagen no tiene contenido que vectorizar.");
+      }
+      // Deja pintar «Vectorizando…» antes del cálculo, que bloquea la página un momento.
+      await new Promise<void>((resolver: () => void): void => {
+        window.setTimeout(resolver, 30);
+      });
+      const calco: ImagenCalcada = await calcarImagen(url, colores);
+      if (textoRef.current !== base) {
+        setAviso({ tipo: "info", texto: "El dibujo cambió mientras se vectorizaba; vuelve a intentarlo." });
+        return;
+      }
+      const nueva: string | null = editarActual((raiz: Element): string => {
+        const imagen: Element | null = elementoEnRuta(raiz, ruta);
+        if (!imagen) {
+          throw new Error("La imagen ya no está en el dibujo.");
+        }
+        return aplicarVectorizado(raiz, imagen, calco);
+      });
+      if (nueva !== null) {
+        seleccionar([nueva]);
+      }
+    } catch (error: unknown) {
+      informarError(error);
+    } finally {
+      setVectorizando(false);
     }
   };
 
@@ -850,6 +896,9 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               enmascarado={seleccionValida.length === 1 && estiloSeleccion.enmascarado}
               onMascara={enmascararSeleccion}
               onQuitarMascara={quitarMascaraSeleccion}
+              vectorizable={vectorizable}
+              vectorizando={vectorizando}
+              onVectorizar={(colores: number): void => void vectorizarSeleccion(colores)}
             />
           </Seccion>
         )}

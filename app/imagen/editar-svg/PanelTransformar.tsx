@@ -6,6 +6,7 @@ import type { NombreIcono } from "../components/Iconos";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
 import type { OperacionTrazados } from "../lib/svgBuscatrazos";
 import type { TipoMascara } from "../lib/svgMascaras";
+import { COLORES_VECTORIZADO, COLORES_VECTORIZADO_INICIAL } from "../lib/svgVectorizar";
 import type { CampoMedida, EjeVolteo, Medidas } from "../lib/svgTransformacion";
 
 /** Respecto a qué se alinea: la caja de toda la selección o el dibujo entero. */
@@ -34,6 +35,10 @@ interface PanelTransformarProps {
   enmascarado: boolean;
   onMascara: (tipo: TipoMascara) => void;
   onQuitarMascara: () => void;
+  /** Hay una sola imagen de mapa de bits elegida. */
+  vectorizable: boolean;
+  vectorizando: boolean;
+  onVectorizar: (colores: number) => void;
 }
 
 const OPERACIONES: readonly { operacion: OperacionTrazados; icono: NombreIcono; nombre: string }[] = [
@@ -123,8 +128,12 @@ export function PanelTransformar({
   enmascarado,
   onMascara,
   onQuitarMascara,
+  vectorizable,
+  vectorizando,
+  onVectorizar,
 }: PanelTransformarProps): React.JSX.Element {
   const [proporcional, setProporcional] = useState<boolean>(false);
+  const [colores, setColores] = useState<number>(COLORES_VECTORIZADO_INICIAL);
   // Con un solo elemento solo tiene sentido alinearlo con el dibujo.
   const [referenciaElegida, setReferencia] = useState<ReferenciaAlineacion>("seleccion");
   const referencia: ReferenciaAlineacion = cantidad > 1 ? referenciaElegida : "lienzo";
@@ -282,6 +291,37 @@ export function PanelTransformar({
                 Quitar recorte
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {vectorizable && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{vectorizando ? "Vectorizando…" : "Vectorizar"}</span>
+          <div className="flex items-center gap-1">
+            <select
+              aria-label="Colores del resultado"
+              title="Colores del resultado"
+              value={colores}
+              disabled={vectorizando}
+              onChange={(evento): void => setColores(Number(evento.target.value))}
+              className="h-7 rounded-md bg-transparent px-1 text-[12px] text-zinc-700 hover:bg-black/[.04] disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-white/[.06]"
+            >
+              {COLORES_VECTORIZADO.map((cantidadColores: number) => (
+                <option key={cantidadColores} value={cantidadColores}>
+                  {cantidadColores} colores
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={vectorizando}
+              onClick={(): void => onVectorizar(colores)}
+              title="Convertir la imagen en trazados (calco), uno por color"
+              className="h-7 rounded-md border border-black/[.1] px-2 text-[12px] text-zinc-800 hover:bg-black/[.04] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.15] dark:text-zinc-200 dark:hover:bg-white/[.06]"
+            >
+              Vectorizar
+            </button>
           </div>
         </div>
       )}
