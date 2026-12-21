@@ -23,6 +23,8 @@ export const SVG_EN_BLANCO: string = [
 ].join("\n");
 
 const ESPACIO_XMLNS: string = "http://www.w3.org/2000/xmlns/";
+/** Marca de capa bloqueada que pone el editor (ver svgEdicion.ts). */
+const ATRIBUTO_BLOQUEO_EDITOR: string = "data-bloqueado";
 
 export interface InfoSvg {
   tamano: Tamano;
@@ -103,7 +105,8 @@ function quitarGruposVacios(elemento: Element): void {
 function limpiarAtributos(elemento: Element, decimales: number | null): void {
   for (const atributo of Array.from(elemento.attributes)) {
     const declaraEditor: boolean = atributo.namespaceURI === ESPACIO_XMLNS && esEspacioEditor(atributo.value);
-    if (declaraEditor || esEspacioEditor(atributo.namespaceURI) || atributoPeligroso(atributo)) {
+    const marcaEditor: boolean = atributo.name === ATRIBUTO_BLOQUEO_EDITOR;
+    if (declaraEditor || marcaEditor || esEspacioEditor(atributo.namespaceURI) || atributoPeligroso(atributo)) {
       elemento.removeAttributeNode(atributo);
     } else if (decimales !== null && ATRIBUTOS_NUMERICOS.has(atributo.name)) {
       atributo.value = redondearNumeros(atributo.value, decimales);

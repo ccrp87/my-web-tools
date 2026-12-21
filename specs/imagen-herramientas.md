@@ -11,7 +11,7 @@ navegador (las imágenes no se suben a ningún servidor).
 - /imagen/quitar-fondo → quitar fondo (ver specs/imagen.md).
 - /imagen/redimensionar, /imagen/convertir, /imagen/marca-agua → lote.
 - /imagen/meme, /imagen/pixelar, /imagen/ampliar → una imagen a la vez.
-- /imagen/editar-svg → editor de SVG (fase 1).
+- /imagen/editar-svg → editor de SVG.
 - Con subdominio: imagen.<dominio>/<herramienta> se reescribe a /imagen/<herramienta>.
 
 ## Portal (/imagen)
@@ -118,30 +118,60 @@ en ZIP. Cambiar un ajuste descarta los resultados anteriores.
    "_x2"/"_x4". Se pierde la transparencia (el modelo trabaja en RGB).
 
 ## Editar SVG (/imagen/editar-svg)
-Fase 1 de un editor de SVG: operaciones sobre el archivo completo, sin
-seleccionar elementos.
+Editor de SVG en el navegador. El texto del SVG es la única fuente de verdad:
+cada acción del lienzo o de los paneles lo reescribe y queda en el historial.
 1. Entrada: un archivo `.svg`, código pegado o un ejemplo.
-2. Vista previa sobre fondo de cuadros mediante `<img>` con URL `data:`, para
-   que nunca se ejecuten scripts del SVG. Si contiene `<script>`, eventos
-   `on*` o enlaces `javascript:`, se avisa.
-3. Panel de código sincronizado: lo que se escribe se ve al momento; si el
-   XML no es válido se muestra el error y se bloquean las demás acciones.
-4. Colores: lista de colores de `fill`, `stroke`, `stop-color`, `flood-color`,
-   `lighting-color` y `color` (atributos, `style` y `<style>`), agrupados
-   (`#f00` = `rgb(255,0,0)`) y ordenados por usos. Elegir otro color lo cambia
-   en todo el archivo y conserva la transparencia. Las referencias `url(#id)`
-   y `href="#id"` no se tocan.
-5. Tamaño: ancho y alto del SVG con proporción bloqueada por defecto; se
-   añade `viewBox` si faltaba.
-6. Limpiar: quita comentarios, `<metadata>`, elementos y atributos de editores
-   (Inkscape, Illustrator, Sketch, Serif, Figma, RDF), `<script>`, eventos,
-   enlaces `javascript:` y `<g>`/`<defs>` vacíos. Opcional: redondear la
-   geometría a 1, 2 o 3 decimales y compactar. Informa del ahorro de peso.
-   "Formatear código" sangra con dos espacios.
-7. Deshacer y rehacer (hasta 100 pasos); teclear seguido o arrastrar el
-   selector de color cuenta como un paso.
-8. Descarga como SVG (`_editado.svg`) o como PNG, WEBP o JPG a 1×, 2× o 4×
-   (lado mayor máximo 8192 px, calidad 0.92).
+2. Lienzo: el SVG se dibuja en línea dentro de un shadow DOM (sus `<style>` no
+   afectan a la página) sobre fondo de cuadros, con zoom (alejar, acercar,
+   ajustar). Antes de dibujarlo se sanea: sin `<script>`, `<iframe>`, `<form>`,
+   `<object>`, `<embed>`, `<link>`, `<base>`, eventos `on*`, enlaces
+   `javascript:`, animaciones que cambien `href` ni `href` en `<a>`. Si el
+   archivo los contiene se avisa; el archivo no se modifica hasta «Limpiar».
+3. Código: panel plegable sincronizado; si el XML no es válido se muestra el
+   error y se bloquean las demás acciones.
+4. Selección (herramienta Seleccionar, V): clic elige el elemento de primer
+   nivel; doble clic entra en el grupo (o pasa a editar nodos); Ctrl/Cmd+clic
+   elige el elemento más profundo. Los elementos bloqueados no se eligen en
+   el lienzo.
+5. Transformar: arrastrar mueve; las 8 manijas escalan desde la esquina o lado
+   opuesto (Mayús: proporcional); la manija superior gira alrededor del centro
+   (Mayús: de 15 en 15°). Las flechas mueven 1 unidad (Mayús: 10). El cambio se
+   guarda en el atributo `transform` (`translate(...)` o `matrix(...)`).
+6. Panel de selección: relleno y trazo (color o «sin»), grosor, opacidad; en
+   `<text>`, tamaño, familia y contenido. Si el SVG usa `<style>` o la
+   propiedad ya estaba en `style`, se escribe en `style`; si no, como atributo.
+   Duplicar (Ctrl+D, sin repetir ids) y eliminar (Supr).
+7. Capas: árbol de elementos (lo de arriba primero) para elegir, ocultar
+   (`display="none"`), bloquear (`data-bloqueado`, que «Limpiar» quita) y
+   subir o bajar en el orden de dibujo.
+8. Dibujar: rectángulo (R), elipse (E), línea (L) arrastrando (Mayús: cuadrado,
+   círculo o múltiplos de 45°); texto (T) con un clic; pluma (P): clic añade
+   un nodo recto, arrastrar crea una curva, clic en el primer nodo cierra,
+   doble clic o Intro termina y Esc cancela. Lo nuevo usa el relleno, trazo y
+   grosor de la barra (las líneas solo trazo, el texto solo relleno), se añade
+   al final del SVG y queda seleccionado.
+9. Nodos (A) en `<path>`, `<line>`, `<polyline>` y `<polygon>`: arrastrar nodos
+   y manijas de control; quitar nodo, añadir nodo en mitad del segmento,
+   pasar el segmento a curva o a recta (solo en `<path>`). Rectángulos,
+   círculos, elipses, líneas y polilíneas se pueden «Convertir en trazado».
+   Los trazados se reescriben en coordenadas absolutas.
+10. Colores: lista de colores de `fill`, `stroke`, `stop-color`, `flood-color`,
+    `lighting-color` y `color` (atributos, `style` y `<style>`), agrupados
+    (`#f00` = `rgb(255,0,0)`) y ordenados por usos. Elegir otro color lo cambia
+    en todo el archivo y conserva la transparencia. Las referencias `url(#id)`
+    y `href="#id"` no se tocan.
+11. Tamaño: ancho y alto del SVG con proporción bloqueada por defecto; se
+    añade `viewBox` si faltaba.
+12. Limpiar: quita comentarios, `<metadata>`, elementos y atributos de editores
+    (Inkscape, Illustrator, Sketch, Serif, Figma, RDF, bloqueo del editor),
+    `<script>`, eventos, enlaces `javascript:` y `<g>`/`<defs>` vacíos.
+    Opcional: redondear la geometría a 1, 2 o 3 decimales y compactar. Informa
+    del ahorro de peso. "Formatear código" sangra con dos espacios.
+13. Deshacer y rehacer (Ctrl+Z, Ctrl+Y o Ctrl+Mayús+Z; hasta 100 pasos). Cada
+    arrastre es un paso; teclear seguido, mover con flechas o arrastrar un
+    selector de color cuenta como uno solo.
+14. Descarga como SVG (`_editado.svg`) o como PNG, WEBP o JPG a 1×, 2× o 4×
+    (lado mayor máximo 8192 px, calidad 0.92).
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.
@@ -160,3 +190,5 @@ seleccionar elementos.
 - [ ] Puedo crear un meme y descargarlo.
 - [ ] Puedo detectar y pixelar caras, y añadir zonas a mano.
 - [ ] Puedo ampliar ×2 una imagen y compararla con la original.
+- [ ] Puedo elegir, mover, escalar y girar un elemento de un SVG, y deshacerlo.
+- [ ] Puedo dibujar formas, texto y trazados con la pluma, y editar sus nodos.

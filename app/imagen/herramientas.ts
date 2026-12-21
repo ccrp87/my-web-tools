@@ -44,7 +44,7 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
   {
     id: "editar-svg",
     nombre: "Editar SVG",
-    descripcion: "Cambia colores y tamaño, limpia el código y exporta a PNG, WEBP o JPG.",
+    descripcion: "Mueve, dibuja y edita nodos y colores; limpia el código y exporta a PNG, WEBP o JPG.",
     icono: "editarSvg",
     categorias: ["editar", "convertir"],
     ruta: "/imagen/editar-svg",

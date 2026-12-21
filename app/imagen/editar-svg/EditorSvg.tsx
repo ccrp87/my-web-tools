@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icono } from "../components/Iconos";
 import { ZonaArchivos } from "../components/ZonaArchivos";
@@ -12,13 +12,53 @@ import { extraerColores, reemplazarColor } from "../lib/svgColores";
 import type { ColorSvg } from "../lib/svgColores";
 import { exportarRaster, fijarTamanoSvg, formatearSvg, limpiarSvg, SVG_EN_BLANCO } from "../lib/svgEditor";
 import type { OpcionesLimpieza } from "../lib/svgEditor";
+import {
+  alternarBloqueo,
+  alternarVisible,
+  convertirEnTrazado,
+  duplicar,
+  elementoEnRuta,
+  fijarContenidoTexto,
+  fijarEstilo,
+  fijarTransform,
+  leerGeometria,
+  leerTransform,
+  listarCapas,
+  modificarElemento,
+  modificarSvg,
+  moverCapa,
+  escribirGeometria,
+} from "../lib/svgEdicion";
+import type { Capa, DireccionCapa } from "../lib/svgEdicion";
+import { grosorInicial } from "../lib/svgFormas";
+import type { EstiloNuevo } from "../lib/svgFormas";
 import { bytesDeTexto } from "../lib/svgLimpieza";
+import { desplazarTransform } from "../lib/svgManipulacion";
+import { convertirSegmento, dividirSegmento, eliminarNodo, puedeDividir } from "../lib/svgTrazado";
+import type { Comando, RefNodo } from "../lib/svgTrazado";
+import { BarraHerramientas, COLOR_INICIAL_RELLENO, HERRAMIENTAS } from "./BarraHerramientas";
+import { LienzoSvg } from "./LienzoSvg";
+import { PanelCapas } from "./PanelCapas";
+import { PanelSeleccion } from "./PanelSeleccion";
+import type { AccionesNodo, AccionNodo } from "./PanelSeleccion";
 import { PaletaColores } from "./PaletaColores";
 import { PanelExportar } from "./PanelExportar";
 import type { FormatoExportacion } from "./PanelExportar";
 import { PanelLimpiar } from "./PanelLimpiar";
 import { PanelTamano } from "./PanelTamano";
+import type { EstiloSeleccion, Herramienta } from "./tipos";
 import { useDocumentoSvg } from "./useDocumentoSvg";
+
+/** Desplazamiento con las flechas (con Mayús, 10 veces más). */
+const PASO_TECLADO: number = 1;
+const PASO_TECLADO_GRANDE: number = 10;
+
+const DESPLAZAMIENTOS: Readonly<Record<string, [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 /** Calidad de WEBP/JPG al exportar (PNG no la usa). */
 const CALIDAD_EXPORTACION: number = 0.92;
@@ -36,11 +76,34 @@ const CLASE_BOTON_ICONO: string =
 const CLASE_BOTON_SECUNDARIO: string =
   "h-11 rounded-xl border border-black/[.1] px-4 text-sm font-medium text-black hover:bg-black/[.04] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[.15] dark:text-zinc-50 dark:hover:bg-white/[.06]";
 
-/** Fondo de cuadros para que se vean las zonas transparentes. */
-const FONDO_CUADROS: React.CSSProperties = {
-  backgroundImage: "repeating-conic-gradient(#d4d4d8 0% 25%, #ffffff 0% 50%)",
-  backgroundSize: "20px 20px",
-};
+function esCampoDeTexto(objetivo: EventTarget | null): boolean {
+  return (
+    objetivo instanceof HTMLElement &&
+    (objetivo.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(objetivo.tagName))
+  );
+}
+
+/** Capas del texto, o lista vacía si no se puede leer. */
+function capasDe(texto: string): Capa[] {
+  try {
+    return modificarSvg(texto, listarCapas).resultado;
+  } catch {
+    return [];
+  }
+}
+
+/** Geometría del elemento en `ruta`, o `null` si no tiene nodos. */
+function geometriaDe(texto: string, ruta: string): { etiqueta: string; comandos: Comando[] } | null {
+  try {
+    return modificarSvg(texto, (raiz: Element) => {
+      const elemento: Element | null = elementoEnRuta(raiz, ruta);
+      const comandos: Comando[] | null = elemento ? leerGeometria(elemento) : null;
+      return elemento && comandos ? { etiqueta: elemento.localName, comandos } : null;
+    }).resultado;
+  } catch {
+    return null;
+  }
+}
 
 function mensajeDe(error: unknown): string {
   return error instanceof Error ? error.message : "No se pudo completar la operación.";
@@ -130,9 +193,184 @@ export function EditorSvg(): React.JSX.Element {
   const { texto, info, cambiar } = documento;
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [exportando, setExportando] = useState<boolean>(false);
+  const [herramienta, setHerramienta] = useState<Herramienta>("seleccionar");
+  const [seleccion, setSeleccion] = useState<string | null>(null);
+  const [nodo, setNodo] = useState<RefNodo | null>(null);
+  const [estiloPropio, setEstiloPropio] = useState<EstiloNuevo | null>(null);
+  const [estiloSeleccion, setEstiloSeleccion] = useState<EstiloSeleccion | null>(null);
 
   const colores: ColorSvg[] = useMemo(() => (info ? extraerColores(texto) : []), [info, texto]);
-  const vistaPrevia: string | null = info ? `data:${TIPO_SVG};charset=utf-8,${encodeURIComponent(texto)}` : null;
+  const capas: Capa[] = useMemo(() => (info ? capasDe(texto) : []), [info, texto]);
+  /** La selección deja de valer si el elemento desaparece (deshacer, editar el código...). */
+  const seleccionValida: string | null =
+    seleccion !== null && capas.some((capa: Capa) => capa.ruta === seleccion) ? seleccion : null;
+  const estiloNuevo: EstiloNuevo = estiloPropio ?? {
+    relleno: COLOR_INICIAL_RELLENO,
+    trazo: null,
+    grosor: grosorInicial(info?.tamano ?? { ancho: 100, alto: 100 }),
+  };
+
+  const geometria: { etiqueta: string; comandos: Comando[] } | null = useMemo(
+    () => (herramienta === "nodos" && seleccionValida !== null ? geometriaDe(texto, seleccionValida) : null),
+    [herramienta, seleccionValida, texto],
+  );
+  const nodoValido: RefNodo | null = nodo && geometria && nodo.indice < geometria.comandos.length ? nodo : null;
+  const tipoNodo: string = nodoValido && geometria ? (geometria.comandos[nodoValido.indice]?.tipo ?? "") : "";
+  const accionesNodo: AccionesNodo | null =
+    nodoValido && geometria
+      ? {
+          eliminar: geometria.etiqueta !== "line",
+          dividir: geometria.etiqueta !== "line" && puedeDividir(geometria.comandos, nodoValido.indice),
+          curva: geometria.etiqueta === "path" && ["L", "Q"].includes(tipoNodo),
+          recta: geometria.etiqueta === "path" && ["C", "Q", "A"].includes(tipoNodo),
+        }
+      : null;
+
+  const seleccionar = useCallback((ruta: string | null): void => {
+    setSeleccion(ruta);
+    setNodo(null);
+  }, []);
+
+  const elegirHerramienta = useCallback((nueva: Herramienta): void => {
+    setHerramienta(nueva);
+    setNodo(null);
+  }, []);
+
+  const informarError = (error: unknown): void => setAviso({ tipo: "error", texto: mensajeDe(error) });
+
+  /** Aplica un cambio al elemento seleccionado. */
+  const editarSeleccion = (cambio: (elemento: Element, raiz: Element) => void, grupo?: string): void => {
+    if (seleccionValida === null) {
+      return;
+    }
+    try {
+      cambiar(modificarElemento(texto, seleccionValida, cambio), grupo);
+    } catch (error: unknown) {
+      informarError(error);
+    }
+  };
+
+  /** Aplica un cambio al elemento `ruta` y selecciona la ruta que devuelve. */
+  const editarYSeleccionar = (ruta: string, cambio: (raiz: Element, elemento: Element) => string): void => {
+    try {
+      const { texto: nuevo, resultado } = modificarSvg(texto, (raiz: Element): string => {
+        const elemento: Element | null = elementoEnRuta(raiz, ruta);
+        return elemento ? cambio(raiz, elemento) : ruta;
+      });
+      cambiar(nuevo);
+      seleccionar(resultado);
+    } catch (error: unknown) {
+      informarError(error);
+    }
+  };
+
+  const editarCapa = (ruta: string, cambio: (elemento: Element) => void): void => {
+    try {
+      cambiar(modificarElemento(texto, ruta, cambio));
+    } catch (error: unknown) {
+      informarError(error);
+    }
+  };
+
+  const eliminarSeleccion = (): void => {
+    editarSeleccion((elemento: Element): void => elemento.remove());
+    seleccionar(null);
+  };
+
+  const duplicarSeleccion = (): void => {
+    if (seleccionValida !== null) {
+      editarYSeleccionar(seleccionValida, duplicar);
+    }
+  };
+
+  const accionNodo = (accion: AccionNodo): void => {
+    const ref: RefNodo | null = nodoValido;
+    if (!ref) {
+      return;
+    }
+    editarSeleccion((elemento: Element): void => {
+      const comandos: Comando[] | null = leerGeometria(elemento);
+      if (!comandos) {
+        return;
+      }
+      const cambios: Readonly<Record<AccionNodo, () => Comando[]>> = {
+        eliminar: (): Comando[] => eliminarNodo(comandos, ref.indice),
+        dividir: (): Comando[] => dividirSegmento(comandos, ref.indice),
+        curva: (): Comando[] => convertirSegmento(comandos, ref.indice, "curva"),
+        recta: (): Comando[] => convertirSegmento(comandos, ref.indice, "recta"),
+      };
+      escribirGeometria(elemento, cambios[accion]());
+    });
+    if (accion === "eliminar") {
+      setNodo(null);
+    }
+  };
+
+  const desplazarSeleccion = (dx: number, dy: number): void => {
+    if (seleccionValida !== null) {
+      editarSeleccion(
+        (elemento: Element): void => fijarTransform(elemento, desplazarTransform(leerTransform(elemento), dx, dy)),
+        `teclado:${seleccionValida}`,
+      );
+    }
+  };
+
+  // Atajos de teclado. El manejador se renueva en cada render para ver el estado actual.
+  const atajosRef = useRef<(evento: KeyboardEvent) => void>((): void => undefined);
+  useEffect(() => {
+    atajosRef.current = (evento: KeyboardEvent): void => {
+      if (!info || esCampoDeTexto(evento.target)) {
+        return;
+      }
+      const control: boolean = evento.ctrlKey || evento.metaKey;
+      const tecla: string = evento.key.toLowerCase();
+      if (control && tecla === "z") {
+        evento.preventDefault();
+        if (evento.shiftKey) {
+          documento.rehacer();
+        } else {
+          documento.deshacer();
+        }
+      } else if (control && tecla === "y") {
+        evento.preventDefault();
+        documento.rehacer();
+      } else if (control && tecla === "d") {
+        evento.preventDefault();
+        duplicarSeleccion();
+      } else if (evento.key === "Delete" || evento.key === "Backspace") {
+        if (herramienta === "nodos" && accionesNodo?.eliminar) {
+          evento.preventDefault();
+          accionNodo("eliminar");
+        } else if (herramienta !== "nodos" && seleccionValida !== null) {
+          evento.preventDefault();
+          eliminarSeleccion();
+        }
+      } else if (evento.key in DESPLAZAMIENTOS && seleccionValida !== null && herramienta === "seleccionar") {
+        evento.preventDefault();
+        const [dx, dy] = DESPLAZAMIENTOS[evento.key];
+        const paso: number = evento.shiftKey ? PASO_TECLADO_GRANDE : PASO_TECLADO;
+        desplazarSeleccion(dx * paso, dy * paso);
+      } else if (evento.key === "Escape" && herramienta !== "pluma") {
+        if (nodoValido) {
+          setNodo(null);
+        } else {
+          seleccionar(null);
+        }
+      } else if (!control && !evento.altKey) {
+        const atajo: Herramienta | undefined = HERRAMIENTAS.find(
+          (definicion: { tecla: string }) => definicion.tecla.toLowerCase() === tecla,
+        )?.id;
+        if (atajo) {
+          elegirHerramienta(atajo);
+        }
+      }
+    };
+  });
+  useEffect(() => {
+    const alTeclear = (evento: KeyboardEvent): void => atajosRef.current(evento);
+    window.addEventListener("keydown", alTeclear);
+    return (): void => window.removeEventListener("keydown", alTeclear);
+  }, []);
 
   /** Aplica una operación sobre el texto e informa del error si falla. */
   const operar = (operacion: (actual: string) => string, exito?: (antes: string, despues: string) => string): void => {
@@ -141,7 +379,7 @@ export function EditorSvg(): React.JSX.Element {
       cambiar(resultado);
       setAviso(exito ? { tipo: "info", texto: exito(texto, resultado) } : null);
     } catch (error: unknown) {
-      setAviso({ tipo: "error", texto: mensajeDe(error) });
+      informarError(error);
     }
   };
 
@@ -178,33 +416,46 @@ export function EditorSvg(): React.JSX.Element {
 
   return (
     <div className="flex w-full flex-wrap items-start gap-6">
-      <section className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
-        <div
-          className="flex h-[min(60vh,520px)] items-center justify-center overflow-hidden rounded-2xl border border-black/[.08] p-4 dark:border-white/[.145]"
-          style={FONDO_CUADROS}
-        >
-          {vistaPrevia ? (
-            // eslint-disable-next-line @next/next/no-img-element -- vista previa local (data:); <img> no ejecuta scripts del SVG
-            <img src={vistaPrevia} alt="Vista previa del SVG" className="h-full w-full object-contain" />
-          ) : (
-            <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-300">
-              {documento.error ?? "El SVG no es válido."}
-            </p>
-          )}
-        </div>
+      <section className="flex min-w-0 flex-[999_1_560px] flex-col gap-3">
+        {info ? (
+          <>
+            <BarraHerramientas
+              herramienta={herramienta}
+              estilo={estiloNuevo}
+              onHerramienta={elegirHerramienta}
+              onEstilo={setEstiloPropio}
+            />
+            <LienzoSvg
+              texto={texto}
+              tamano={info.tamano}
+              herramienta={herramienta}
+              seleccion={seleccionValida}
+              nodo={nodoValido}
+              estiloNuevo={estiloNuevo}
+              onCambiar={cambiar}
+              onSeleccionar={seleccionar}
+              onNodo={setNodo}
+              onHerramienta={elegirHerramienta}
+              onEstilo={setEstiloSeleccion}
+            />
+          </>
+        ) : (
+          <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-300">
+            {documento.error ?? "El SVG no es válido."}
+          </p>
+        )}
 
-        <div className="flex flex-col gap-2">
-          <label htmlFor="codigo-svg" className="text-sm font-medium text-black dark:text-zinc-50">
-            Código
-          </label>
+        <details className="flex flex-col gap-2" open={!info}>
+          <summary className="cursor-pointer text-sm font-medium text-black dark:text-zinc-50">Código</summary>
           <textarea
             id="codigo-svg"
+            aria-label="Código SVG"
             value={texto}
             onChange={(evento): void => cambiar(evento.target.value, "escritura")}
             spellCheck={false}
-            className="h-80 w-full resize-y rounded-xl border border-black/[.1] bg-background p-3 font-mono text-[13px] leading-5 text-black dark:border-white/[.15] dark:text-zinc-50"
+            className="mt-2 h-80 w-full resize-y rounded-xl border border-black/[.1] bg-background p-3 font-mono text-[13px] leading-5 text-black dark:border-white/[.15] dark:text-zinc-50"
           />
-        </div>
+        </details>
       </section>
 
       <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4 rounded-2xl border border-black/[.08] bg-background p-5 dark:border-white/[.145]">
@@ -250,6 +501,50 @@ export function EditorSvg(): React.JSX.Element {
 
         {info ? (
           <>
+            {seleccionValida !== null && estiloSeleccion && (
+              <Seccion titulo={`Selección: <${estiloSeleccion.etiqueta}>`}>
+                <PanelSeleccion
+                  estilo={estiloSeleccion}
+                  modoNodos={herramienta === "nodos"}
+                  accionesNodo={accionesNodo}
+                  onEstilo={(propiedad: string, valor: string | null, grupo: string): void =>
+                    editarSeleccion(
+                      (elemento: Element, raiz: Element): void => fijarEstilo(raiz, elemento, propiedad, valor),
+                      `${grupo}:${seleccionValida}`,
+                    )
+                  }
+                  onTexto={(contenido: string): void =>
+                    editarSeleccion(
+                      (elemento: Element): void => fijarContenidoTexto(elemento, contenido),
+                      `texto:${seleccionValida}`,
+                    )
+                  }
+                  onDuplicar={duplicarSeleccion}
+                  onEliminar={eliminarSeleccion}
+                  onConvertir={(): void => editarYSeleccionar(seleccionValida, convertirEnTrazado)}
+                  onNodo={accionNodo}
+                />
+              </Seccion>
+            )}
+
+            <Seccion titulo={`Capas (${capas.length})`}>
+              <PanelCapas
+                capas={capas}
+                seleccion={seleccionValida}
+                onSeleccionar={(ruta: string): void => {
+                  seleccionar(ruta);
+                  if (herramienta !== "nodos") {
+                    elegirHerramienta("seleccionar");
+                  }
+                }}
+                onVisible={(ruta: string): void => editarCapa(ruta, alternarVisible)}
+                onBloqueo={(ruta: string): void => editarCapa(ruta, alternarBloqueo)}
+                onMover={(ruta: string, direccion: DireccionCapa): void =>
+                  editarYSeleccionar(ruta, (raiz: Element, elemento: Element): string => moverCapa(raiz, elemento, direccion))
+                }
+              />
+            </Seccion>
+
             <Seccion titulo={`Colores (${colores.length})`}>
               <PaletaColores
                 colores={colores}
@@ -293,6 +588,8 @@ export function EditorSvg(): React.JSX.Element {
           onClick={(): void => {
             documento.cerrar();
             setAviso(null);
+            seleccionar(null);
+            setHerramienta("seleccionar");
           }}
           className="h-10 rounded-lg text-sm font-medium text-zinc-600 hover:bg-black/[.04] dark:text-zinc-400 dark:hover:bg-white/[.06]"
         >

@@ -24,7 +24,23 @@ export type NombreIcono =
   | "imagen"
   | "editarSvg"
   | "deshacer"
-  | "rehacer";
+  | "rehacer"
+  | "puntero"
+  | "nodos"
+  | "rectangulo"
+  | "elipse"
+  | "linea"
+  | "texto"
+  | "pluma"
+  | "ojo"
+  | "ojoTachado"
+  | "candadoAbierto"
+  | "flechaArriba"
+  | "flechaAbajo"
+  | "papelera"
+  | "duplicar"
+  | "menos"
+  | "ajustar";
 
 const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   editarSvg: (
@@ -37,6 +53,55 @@ const TRAZOS: Readonly<Record<NombreIcono, ReactNode>> = {
   ),
   deshacer: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
   rehacer: <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />,
+  puntero: <path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />,
+  nodos: (
+    <>
+      <path d="M5 19C5 10 14 5 19 5" />
+      <rect x="2.5" y="16.5" width="5" height="5" rx="1" />
+      <rect x="16.5" y="2.5" width="5" height="5" rx="1" />
+    </>
+  ),
+  rectangulo: <rect x="3" y="5" width="18" height="14" rx="2" />,
+  elipse: <ellipse cx="12" cy="12" rx="9" ry="7" />,
+  linea: <path d="M5 19 19 5" />,
+  texto: <path d="M4 7V4h16v3M9 20h6M12 4v16" />,
+  pluma: (
+    <>
+      <path d="m12 19 7-7 3 3-7 7z" />
+      <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18z" />
+      <path d="m2 2 7.59 7.59" />
+      <circle cx="11" cy="11" r="2" />
+    </>
+  ),
+  ojo: (
+    <>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  ojoTachado: (
+    <>
+      <path d="M9.9 4.24A9 9 0 0 1 12 4c6.5 0 10 8 10 8a18 18 0 0 1-2.16 3.19M6.6 6.6A18 18 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+      <path d="M2 2l20 20M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    </>
+  ),
+  candadoAbierto: (
+    <>
+      <rect x="3" y="11" width="18" height="11" rx="2" />
+      <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+    </>
+  ),
+  flechaArriba: <path d="m18 15-6-6-6 6" />,
+  flechaAbajo: <path d="m6 9 6 6 6-6" />,
+  papelera: <path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />,
+  duplicar: (
+    <>
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>
+  ),
+  menos: <path d="M5 12h14" />,
+  ajustar: <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />,
   comprimir: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
   redimensionar: <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
   recortar: <path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2" />,
