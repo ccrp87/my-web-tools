@@ -8,6 +8,22 @@ import { construirNombreConExtension, extensionDeTipo, formatFileSize, porcentaj
 import { descargarBlob } from "../lib/lienzo";
 import type { Rect, Tamano } from "../lib/recorte";
 import { TIPO_SVG } from "../lib/svg";
+import {
+  aplicarEstilo,
+  aplicarEstiloCopiado,
+  aplicarFlechas,
+  aplicarFuente,
+  aplicarPintura,
+  aplicarTexto,
+  insertarImagen,
+} from "../lib/svgApariencia";
+import type { PinturaActual, PropiedadPintura, TipoPintura } from "../lib/svgApariencia";
+import { escribirDegradado } from "../lib/svgDegradados";
+import type { Degradado } from "../lib/svgDegradados";
+import { esImagenInsertable, leerImagenInsertable } from "../lib/svgImagen";
+import type { ImagenInsertable } from "../lib/svgImagen";
+import { cssIncrustadoGoogle } from "../lib/svgTexto";
+import type { FuenteDisponible } from "../lib/svgTexto";
 import { pasoRejillaInicial } from "../lib/svgAjuste";
 import { desplazamientosAlinear, desplazamientosDistribuir, unirCajas } from "../lib/svgAlineacion";
 import type { EjeDistribucion, ModoAlineacion } from "../lib/svgAlineacion";
@@ -26,8 +42,6 @@ import {
   elementosEnRutas,
   escribirGeometria,
   fijarAlias,
-  fijarContenidoTexto,
-  fijarEstilo,
   fijarTransform,
   leerGeometria,
   leerTransform,
@@ -38,8 +52,8 @@ import {
   rutaDe,
 } from "../lib/svgEdicion";
 import type { Capa, DireccionCapa } from "../lib/svgEdicion";
-import { grosorInicial } from "../lib/svgFormas";
-import type { EstiloNuevo } from "../lib/svgFormas";
+import { grosorInicial, OPCIONES_FORMA_INICIALES } from "../lib/svgFormas";
+import type { EstiloNuevo, OpcionesForma } from "../lib/svgFormas";
 import { bytesDeTexto } from "../lib/svgLimpieza";
 import { desplazarTransform } from "../lib/svgManipulacion";
 import { traslacion } from "../lib/svgMatriz";
@@ -68,7 +82,7 @@ import { PanelExportar } from "./PanelExportar";
 import type { FormatoExportacion } from "./PanelExportar";
 import { PanelLimpiar } from "./PanelLimpiar";
 import { PanelTamano } from "./PanelTamano";
-import type { EstiloSeleccion, Herramienta } from "./tipos";
+import type { EstiloCopiado, EstiloSeleccion, Herramienta } from "./tipos";
 import { useDocumentoSvg } from "./useDocumentoSvg";
 import { usePersistenciaSvg } from "./usePersistenciaSvg";
 import type { PersistenciaSvg } from "./usePersistenciaSvg";
@@ -208,6 +222,15 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
   const [seleccion, setSeleccion] = useState<string[]>([]);
   const [nodo, setNodo] = useState<RefNodo | null>(null);
   const [estiloPropio, setEstiloPropio] = useState<EstiloNuevo | null>(null);
+  const [opcionesForma, setOpcionesForma] = useState<OpcionesForma>(OPCIONES_FORMA_INICIALES);
+  const [cargandoFuente, setCargandoFuente] = useState<string | null>(null);
+  /** Texto más reciente, para las operaciones que terminan tras una espera (fuentes, imágenes). */
+  const textoRef = useRef<string>(texto);
+  useEffect(() => {
+    textoRef.current = texto;
+  }, [texto]);
+  /** Hojas `@font-face` ya descargadas, por familia. */
+  const fuentesRef = useRef<Map<string, string>>(new Map<string, string>());
   const [estiloSeleccion, setEstiloSeleccion] = useState<EstiloSeleccion | null>(null);
   const [medidas, setMedidas] = useState<Medidas | null>(null);
   const [ajuste, setAjuste] = useState<OpcionesAjuste>(AJUSTE_INICIAL);
@@ -328,6 +351,85 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
   const editarCapa = (ruta: string, cambio: (elemento: Element) => void): void => {
     try {
       cambiar(modificarElemento(texto, ruta, cambio));
+    } catch (error: unknown) {
+      informarError(error);
+    }
+  };
+
+  /** Cambia el documento más reciente (tras una espera, `texto` puede haber quedado atrás). */
+  const editarActual = <T,>(cambio: (raiz: Element) => T): T | null => {
+    try {
+      const { texto: nuevo, resultado } = modificarSvg(textoRef.current, cambio);
+      textoRef.current = nuevo;
+      cambiar(nuevo);
+      return resultado;
+    } catch (error: unknown) {
+      informarError(error);
+      return null;
+    }
+  };
+
+  const cambiarPintura = (propiedad: PropiedadPintura, tipo: TipoPintura): void => {
+    if (!estiloSeleccion) {
+      return;
+    }
+    const actual: PinturaActual =
+      propiedad === "fill"
+        ? { color: estiloSeleccion.relleno, degradado: estiloSeleccion.degradadoRelleno }
+        : { color: estiloSeleccion.trazo, degradado: estiloSeleccion.degradadoTrazo };
+    editarActual((raiz: Element): void => aplicarPintura(raiz, elementosEnRutas(raiz, seleccionValida), propiedad, tipo, actual));
+  };
+
+  const cambiarDegradado = (degradado: Degradado, geometriaNueva: boolean, grupo: string): void => {
+    try {
+      cambiar(modificarSvg(texto, (raiz: Element): void => escribirDegradado(raiz, degradado, geometriaNueva)).texto, grupo);
+    } catch (error: unknown) {
+      informarError(error);
+    }
+  };
+
+  /** Pone la familia en los textos elegidos; las de Google se descargan e incrustan antes. */
+  const cambiarFuente = async (fuente: FuenteDisponible): Promise<void> => {
+    const rutas: string[] = seleccionValida;
+    let css: string | null = fuentesRef.current.get(fuente.familia) ?? null;
+    if (fuente.google && css === null) {
+      setCargandoFuente(fuente.nombre);
+      try {
+        css = await cssIncrustadoGoogle(fuente);
+        fuentesRef.current.set(fuente.familia, css);
+      } catch (error: unknown) {
+        informarError(error);
+      } finally {
+        setCargandoFuente(null);
+      }
+    }
+    editarActual((raiz: Element): void => aplicarFuente(raiz, elementosEnRutas(raiz, rutas), fuente, css));
+  };
+
+  const copiarEstilo = (estilo: EstiloCopiado): void => {
+    if (seleccionValida.length === 0) {
+      setAviso({ tipo: "info", texto: "Selecciona antes los objetos a los que quieres pasar el estilo y pulsa el de origen." });
+      return;
+    }
+    editarSeleccion((elemento: Element, raiz: Element): void => aplicarEstiloCopiado(raiz, elemento, estilo));
+  };
+
+  /** Inserta una imagen de mapa de bits centrada en el dibujo y la selecciona. */
+  const insertarArchivoImagen = async (archivo: Blob): Promise<void> => {
+    if (!info) {
+      return;
+    }
+    if (!esImagenInsertable(archivo)) {
+      setAviso({ tipo: "error", texto: "Solo se pueden insertar imágenes PNG, JPG, WebP o GIF." });
+      return;
+    }
+    try {
+      const imagen: ImagenInsertable = await leerImagenInsertable(archivo);
+      const ruta: string | null = editarActual((raiz: Element): string => insertarImagen(raiz, imagen.url, imagen.tamano, info.tamano));
+      if (ruta !== null) {
+        seleccionar([ruta]);
+        elegirHerramienta("seleccionar");
+      }
     } catch (error: unknown) {
       informarError(error);
     }
@@ -569,6 +671,12 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
         return;
       }
       if (evento.type === "paste") {
+        const imagen: File | undefined = Array.from(evento.clipboardData.files).find(esImagenInsertable);
+        if (imagen) {
+          evento.preventDefault();
+          void insertarArchivoImagen(imagen);
+          return;
+        }
         const contenido: string = evento.clipboardData.getData("text/plain");
         const paso: number = Math.max(1, Math.round(Math.max(info.tamano.ancho, info.tamano.alto) * FRACCION_DESPLAZAMIENTO_PEGADO));
         try {
@@ -688,18 +796,23 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
             estilo={estiloSeleccion}
             modoNodos={herramienta === "nodos"}
             accionesNodo={accionesNodo}
+            cargandoFuente={cargandoFuente}
             onEstilo={(propiedad: string, valor: string | null, grupo: string): void =>
               editarSeleccion(
-                (elemento: Element, raiz: Element): void => fijarEstilo(raiz, elemento, propiedad, valor),
+                (elemento: Element, raiz: Element): void => aplicarEstilo(raiz, elemento, propiedad, valor),
                 `${grupo}:${claveSeleccion}`,
               )
             }
+            onPintura={cambiarPintura}
+            onDegradado={(degradado: Degradado, geometriaNueva: boolean, grupo: string): void =>
+              cambiarDegradado(degradado, geometriaNueva, `${grupo}:${claveSeleccion}`)
+            }
+            onFlechas={(inicio: boolean, fin: boolean): void =>
+              editarSeleccion((elemento: Element, raiz: Element): void => aplicarFlechas(raiz, elemento, inicio, fin, estiloSeleccion.trazo))
+            }
+            onFuente={(fuente: FuenteDisponible): void => void cambiarFuente(fuente)}
             onTexto={(contenido: string): void =>
-              editarSeleccion((elemento: Element): void => {
-                if (elemento.localName === "text") {
-                  fijarContenidoTexto(elemento, contenido);
-                }
-              }, `texto:${claveSeleccion}`)
+              editarSeleccion((elemento: Element): void => aplicarTexto(elemento, contenido), `texto:${claveSeleccion}`)
             }
             onDuplicar={duplicarSeleccion}
             onEliminar={eliminarSeleccion}
@@ -746,7 +859,15 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
         onRehacer={documento.rehacer}
       />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <BarraHerramientas herramienta={herramienta} estilo={estiloNuevo} onHerramienta={elegirHerramienta} onEstilo={setEstiloPropio} />
+        <BarraHerramientas
+          herramienta={herramienta}
+          estilo={estiloNuevo}
+          opcionesForma={opcionesForma}
+          onHerramienta={elegirHerramienta}
+          onEstilo={setEstiloPropio}
+          onOpcionesForma={setOpcionesForma}
+          onImagen={(archivo: File): void => void insertarArchivoImagen(archivo)}
+        />
 
         <aside className="order-3 flex max-h-72 min-h-0 flex-col border-t border-black/[.08] bg-background lg:order-none lg:max-h-none lg:w-60 lg:shrink-0 lg:border-t-0 lg:border-r dark:border-white/[.1]">
           <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-black/[.06] px-3 dark:border-white/[.08]">
@@ -789,6 +910,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               seleccion={seleccionValida}
               nodo={nodoValido}
               estiloNuevo={estiloNuevo}
+              opcionesForma={opcionesForma}
               ajuste={ajusteEfectivo}
               onCambiar={cambiar}
               onSeleccionar={seleccionar}
@@ -797,6 +919,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               onEstilo={setEstiloSeleccion}
               onMedidas={setMedidas}
               onAjuste={setAjuste}
+              onCuentagotas={copiarEstilo}
             />
           ) : (
             <div className="lienzo-fondo flex flex-1 items-center justify-center p-6">

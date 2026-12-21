@@ -23,11 +23,16 @@ import {
   modificarElemento,
   modificarSvg,
   prepararVista,
-  tieneTextoSimple,
 } from "../lib/svgEdicion";
+import { estiloParaCopiar } from "../lib/svgCuentagotas";
+import { leerDegradadoVivo } from "../lib/svgDegradados";
+import { leerLineas, registrarFuentesEnPagina } from "../lib/svgTexto";
+import type { AlineacionTexto } from "../lib/svgTexto";
+import { ADMITEN_FLECHAS, normalizarPatron, tieneMarcador } from "../lib/svgTrazoAvanzado";
+import type { ExtremoTrazo, UnionTrazo } from "../lib/svgTrazoAvanzado";
 import { hexDeColor } from "../lib/svgEstilo";
 import { atributosDeEstilo, atributosDeForma, ETIQUETA_FORMA, tamanoFuenteInicial } from "../lib/svgFormas";
-import type { EstiloNuevo, FormaDibujable } from "../lib/svgFormas";
+import type { EstiloNuevo, FormaDibujable, OpcionesForma } from "../lib/svgFormas";
 import { escalarTransform, girarTransform, MANIJAS, puntoDeManija } from "../lib/svgManipulacion";
 import type { Manija } from "../lib/svgManipulacion";
 import { aplicar, IDENTIDAD, invertir, multiplicar, traslacion } from "../lib/svgMatriz";
@@ -37,7 +42,7 @@ import { cajaEnSistema, giroDeMatriz, matrizEnPadre } from "../lib/svgTransforma
 import type { Medidas } from "../lib/svgTransformacion";
 import { formatearTrazado, moverNodo, nodosDeTrazado, trazadoDePluma } from "../lib/svgTrazado";
 import type { Comando, NodoPluma, NodoVisible, RefNodo } from "../lib/svgTrazado";
-import type { EstiloSeleccion, Herramienta } from "./tipos";
+import type { EstiloCopiado, EstiloSeleccion, Herramienta } from "./tipos";
 
 /** Margen entre el dibujo y el borde del lienzo al ajustar (px). */
 const MARGEN_LIENZO: number = 48;
@@ -220,6 +225,7 @@ export interface LienzoSvgProps {
   seleccion: readonly string[];
   nodo: RefNodo | null;
   estiloNuevo: EstiloNuevo;
+  opcionesForma: OpcionesForma;
   ajuste: OpcionesAjuste;
   onCambiar: (texto: string) => void;
   onSeleccionar: (rutas: string[]) => void;
@@ -228,6 +234,8 @@ export interface LienzoSvgProps {
   onEstilo: (estilo: EstiloSeleccion | null) => void;
   onMedidas: (medidas: Medidas | null) => void;
   onAjuste: (ajuste: OpcionesAjuste) => void;
+  /** El cuentagotas tomó el estilo de un elemento (`esTexto`: el origen es un texto). */
+  onCuentagotas: (estilo: EstiloCopiado, esTexto: boolean) => void;
 }
 
 function distancia(a: Punto, b: Punto): number {
@@ -278,27 +286,55 @@ function estaBloqueado(elemento: Element): boolean {
 /** Elementos que no se dibujan donde están (definiciones, máscaras...): no son destinos de ajuste. */
 const SELECTOR_DEFINICIONES: string = "defs, clipPath, mask, pattern, marker, symbol";
 
+const EXTREMOS: readonly ExtremoTrazo[] = ["butt", "round", "square"];
+const UNIONES: readonly UnionTrazo[] = ["miter", "round", "bevel"];
+
+function alineacionDe(valor: string): AlineacionTexto {
+  return valor === "middle" || valor === "end" ? valor : "start";
+}
+
+function pesoDe(valor: string): number {
+  if (valor === "bold" || valor === "bolder") {
+    return 700;
+  }
+  const numero: number = parseInt(valor, 10);
+  return Number.isFinite(numero) ? numero : 400;
+}
+
 function estiloDe(elemento: Element): EstiloSeleccion {
   const calculado: CSSStyleDeclaration = getComputedStyle(elemento);
   const relleno: string = calculado.getPropertyValue("fill");
   const trazo: string = calculado.getPropertyValue("stroke");
   const opacidad: number = parseFloat(calculado.getPropertyValue("opacity"));
+  const extremo: string = calculado.getPropertyValue("stroke-linecap");
+  const union: string = calculado.getPropertyValue("stroke-linejoin");
   return {
     etiqueta: elemento.localName,
     relleno: hexDeColor(relleno),
     sinRelleno: relleno === "none",
+    degradadoRelleno: leerDegradadoVivo(elemento, "fill"),
     trazo: hexDeColor(trazo),
     sinTrazo: trazo === "none",
+    degradadoTrazo: leerDegradadoVivo(elemento, "stroke"),
     grosor: parseFloat(calculado.getPropertyValue("stroke-width")) || 0,
     opacidad: Number.isFinite(opacidad) ? opacidad : 1,
+    discontinuo: normalizarPatron(calculado.getPropertyValue("stroke-dasharray")),
+    extremo: EXTREMOS.find((valor: ExtremoTrazo) => valor === extremo) ?? "butt",
+    union: UNIONES.find((valor: UnionTrazo) => valor === union) ?? "miter",
+    flechaInicio: tieneMarcador(elemento, "marker-start"),
+    flechaFin: tieneMarcador(elemento, "marker-end"),
+    admiteFlechas: ADMITEN_FLECHAS.has(elemento.localName),
     fuente:
       elemento.localName === "text"
         ? {
             tamano: parseFloat(calculado.getPropertyValue("font-size")) || 16,
             familia: calculado.getPropertyValue("font-family"),
+            peso: pesoDe(calculado.getPropertyValue("font-weight")),
+            cursiva: calculado.getPropertyValue("font-style") !== "normal",
+            alineacion: alineacionDe(calculado.getPropertyValue("text-anchor")),
           }
         : null,
-    texto: tieneTextoSimple(elemento) ? (elemento.textContent ?? "") : null,
+    texto: leerLineas(elemento),
     editableEnNodos: editableEnNodos(elemento),
     convertible: convertibleEnTrazado(elemento),
   };
@@ -323,9 +359,12 @@ const CURSOR_HERRAMIENTA: Readonly<Record<Herramienta, string>> = {
   nodos: "default",
   rectangulo: "crosshair",
   elipse: "crosshair",
+  poligono: "crosshair",
+  estrella: "crosshair",
   linea: "crosshair",
   texto: "text",
   pluma: "crosshair",
+  cuentagotas: "copy",
 };
 
 function BotonBarra({
@@ -369,6 +408,7 @@ export function LienzoSvg({
   seleccion,
   nodo,
   estiloNuevo,
+  opcionesForma,
   ajuste,
   onCambiar,
   onSeleccionar,
@@ -377,6 +417,7 @@ export function LienzoSvg({
   onEstilo,
   onMedidas,
   onAjuste,
+  onCuentagotas,
 }: LienzoSvgProps): React.JSX.Element {
   const marcoRef = useRef<HTMLDivElement>(null);
   const contenidoRef = useRef<HTMLDivElement>(null);
@@ -564,6 +605,7 @@ export function LienzoSvg({
         viva.style.removeProperty("vertical-align");
       }
       sombra.replaceChildren(estilo, viva);
+      registrarFuentesEnPagina(viva);
       raizRef.current = viva as Element;
     } catch {
       sombra.replaceChildren();
@@ -982,6 +1024,19 @@ export function LienzoSvg({
       case "pluma":
         pulsarPluma(punto, pantallaRaiz);
         return;
+      case "cuentagotas": {
+        const origen: string | null = rutaBajoPuntero(punto);
+        const vivo: Element | null = origen === null ? null : elementoVivo(raiz, origen);
+        if (vivo) {
+          const calculado: CSSStyleDeclaration = getComputedStyle(vivo);
+          const esTexto: boolean = vivo.localName === "text";
+          onCuentagotas(
+            estiloParaCopiar((propiedad: string): string => calculado.getPropertyValue(propiedad), esTexto),
+            esTexto,
+          );
+        }
+        return;
+      }
       default: {
         const forma: FormaDibujable = herramienta;
         const ajustador: Ajustador | null = crearAjustador([], true);
@@ -1118,6 +1173,7 @@ export function LienzoSvg({
           operacion.origen,
           aplicar(operacion.inversa, destino),
           evento.shiftKey,
+          opcionesForma,
         );
         operacion.atributos = atributos;
         Object.entries(atributos).forEach(([nombre, valor]: [string, string]) => operacion.elemento.setAttribute(nombre, valor));

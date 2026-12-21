@@ -27,6 +27,8 @@ export const ATRIBUTO_BLOQUEO: string = "data-bloqueado";
 export const ATRIBUTO_ALIAS: string = "data-alias";
 /** Longitud máxima de un alias de capa. */
 export const LONGITUD_MAXIMA_ALIAS: number = 60;
+/** Marca de los `<style>` con fuentes incrustadas por el editor (no son hojas de estilo del autor). */
+export const ATRIBUTO_FUENTE: string = "data-fuente";
 
 /** Elementos que se dibujan y aparecen en la lista de capas. */
 const ELEMENTOS_GRAFICOS: ReadonlySet<string> = new Set<string>([
@@ -70,6 +72,9 @@ const PROPIEDADES_HEREDABLES: ReadonlySet<string> = new Set<string>([
   "stroke-width",
   "font-size",
   "font-family",
+  "font-weight",
+  "font-style",
+  "text-anchor",
 ]);
 
 const DECIMALES_GEOMETRIA: number = 3;
@@ -406,7 +411,8 @@ function escribirEstilo(elemento: Element, propiedad: string, valor: string | nu
  */
 export function fijarEstilo(raiz: Element, elemento: Element, propiedad: string, valor: string | null): void {
   const enEstilo: boolean =
-    leerPropiedadEstilo(elemento.getAttribute("style"), propiedad) !== null || raiz.getElementsByTagName("style").length > 0;
+    leerPropiedadEstilo(elemento.getAttribute("style"), propiedad) !== null ||
+    Array.from(raiz.getElementsByTagName("style")).some((estilo: Element) => !estilo.hasAttribute(ATRIBUTO_FUENTE));
   if (enEstilo && valor !== null) {
     elemento.removeAttribute(propiedad);
     escribirEstilo(elemento, propiedad, valor);
