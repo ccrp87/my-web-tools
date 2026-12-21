@@ -200,7 +200,7 @@ export function BarraArchivo(props: BarraArchivoProps): React.JSX.Element {
 
   return (
     // El margen deja sitio al selector de tema, fijo arriba a la derecha.
-    <header className="mt-11 flex flex-wrap items-center sm:mr-[180px] sm:mt-0 gap-x-2 gap-y-1 rounded-2xl border border-black/[.08] bg-background px-2 py-1.5 dark:border-white/[.145]">
+    <header className="mt-11 flex flex-wrap items-center sm:mr-[216px] sm:mt-0 gap-x-2 gap-y-1 rounded-2xl border border-black/[.08] bg-background px-2 py-1.5 dark:border-white/[.145]">
       <Link href={props.urlVolver} aria-label="Volver a Imagen" title="Volver a Imagen" className={CLASE_BOTON_ICONO}>
         <Icono nombre="volver" tamano={18} />
       </Link>
