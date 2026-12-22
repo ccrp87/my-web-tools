@@ -6,8 +6,9 @@ import { Icono } from "../components/Iconos";
 import type { NombreIcono } from "../components/Iconos";
 import { construirNombreConExtension, extensionDeTipo, formatFileSize, porcentajeAhorro } from "../lib/archivos";
 import { descargarBlob } from "../lib/lienzo";
+import { crearZip } from "../lib/zip";
 import type { Rect, Tamano } from "../lib/recorte";
-import { TIPO_SVG } from "../lib/svg";
+import { tamanoExportacion, TIPO_SVG } from "../lib/svg";
 import {
   aplicarEstilo,
   aplicarEstiloCopiado,
@@ -61,8 +62,11 @@ import type { Capa, DireccionCapa } from "../lib/svgEdicion";
 import { grosorInicial, OPCIONES_FORMA_INICIALES } from "../lib/svgFormas";
 import type { EstiloNuevo, OpcionesForma } from "../lib/svgFormas";
 import { bytesDeTexto } from "../lib/svgLimpieza";
+import { escribirMesas, leerMesasDeTexto, mesaDeCaja, sufijoArchivoMesa, svgDeMesa } from "../lib/svgMesas";
+import type { Mesa, MesasDelDibujo } from "../lib/svgMesas";
 import { desplazarTransform } from "../lib/svgManipulacion";
-import { traslacion } from "../lib/svgMatriz";
+import { aplicar, invertir, traslacion } from "../lib/svgMatriz";
+import type { Punto } from "../lib/svgMatriz";
 import type { Matriz } from "../lib/svgMatriz";
 import { copiarElementos, pegarEnSvg } from "../lib/svgPortapapeles";
 import type { Pegado } from "../lib/svgPortapapeles";
@@ -85,7 +89,9 @@ import { PanelTransformar } from "./PanelTransformar";
 import type { ReferenciaAlineacion } from "./PanelTransformar";
 import { PaletaColores } from "./PaletaColores";
 import { PanelExportar } from "./PanelExportar";
-import type { FormatoExportacion } from "./PanelExportar";
+import type { AreaExportacion, FormatoExportacion } from "./PanelExportar";
+import { PanelMesas } from "./PanelMesas";
+import type { OrigenMesa } from "./PanelMesas";
 import { PanelLimpiar } from "./PanelLimpiar";
 import { PanelTamano } from "./PanelTamano";
 import type { EstiloCopiado, EstiloSeleccion, Herramienta } from "./tipos";
@@ -167,6 +173,21 @@ function mensajeDe(error: unknown): string {
 }
 
 /** Bloque del panel de propiedades, con un título pequeño como en las apps de diseño. */
+/** Caja de pantalla pasada a unidades del dibujo (la caja que envuelve sus cuatro esquinas). */
+function cajaEnDibujo(caja: Rect, pantallaADibujo: Matriz): Rect {
+  const esquinas: Punto[] = [
+    { x: caja.x, y: caja.y },
+    { x: caja.x + caja.ancho, y: caja.y },
+    { x: caja.x, y: caja.y + caja.alto },
+    { x: caja.x + caja.ancho, y: caja.y + caja.alto },
+  ].map((punto: Punto) => aplicar(pantallaADibujo, punto));
+  const xs: number[] = esquinas.map((punto: Punto) => punto.x);
+  const ys: number[] = esquinas.map((punto: Punto) => punto.y);
+  const x: number = Math.min(...xs);
+  const y: number = Math.min(...ys);
+  return { x, y, ancho: Math.max(...xs) - x, alto: Math.max(...ys) - y };
+}
+
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2.5 border-b border-black/[.06] px-3 py-3 dark:border-white/[.08]">
@@ -246,6 +267,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
 
   const colores: ColorSvg[] = useMemo(() => (info ? extraerColores(texto) : []), [info, texto]);
   const capas: Capa[] = useMemo(() => (info ? capasDe(texto) : []), [info, texto]);
+  const mesasDibujo: MesasDelDibujo = useMemo(() => leerMesasDeTexto(texto), [texto]);
   /** La selección pierde los elementos que desaparecen (deshacer, editar el código...). */
   const seleccionValida: string[] = useMemo(() => {
     const rutas: Set<string> = new Set<string>(capas.map((capa: Capa) => capa.ruta));
@@ -841,15 +863,55 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
       },
     );
 
-  const exportar = async (formato: FormatoExportacion, tamano: Tamano): Promise<void> => {
-    if (formato === "svg") {
-      descargarSvg();
+  /** Guarda las mesas en el SVG. Al quitar la última desaparece su `<metadata>`, así que se suelta la selección. */
+  const cambiarMesas = (mesas: Mesa[]): void => {
+    operar((actual: string): string => modificarSvg(actual, (raiz: Element): void => escribirMesas(raiz, mesas)).texto);
+    if (mesas.length === 0) {
+      seleccionar([]);
+    }
+  };
+
+  const anadirMesa = (origen: OrigenMesa): void => {
+    let caja: Rect | null = mesasDibujo.vista;
+    if (origen === "seleccion") {
+      const enPantalla: Rect | null = unirCajas(medirSeleccion().map((geometria: GeometriaElemento) => geometria.caja));
+      const documentoPantalla: Matriz | null | undefined = lienzoRef.current?.documento();
+      caja = enPantalla && documentoPantalla ? cajaEnDibujo(enPantalla, invertir(documentoPantalla)) : null;
+    }
+    if (caja) {
+      cambiarMesas([...mesasDibujo.mesas, mesaDeCaja(caja, mesasDibujo.mesas)]);
+    }
+  };
+
+  const exportar = async (formato: FormatoExportacion, escala: number, area: AreaExportacion): Promise<void> => {
+    if (!info) {
       return;
     }
+    const extension: string = formato === "svg" ? "svg" : extensionDeTipo(formato);
+    const archivo = (fuente: string, tamano: Tamano): Promise<Blob> =>
+      formato === "svg"
+        ? Promise.resolve(new Blob([fuente], { type: TIPO_SVG }))
+        : exportarRaster(fuente, tamanoExportacion(tamano, escala), formato, CALIDAD_EXPORTACION);
+    const nombreMesa = (mesa: Mesa): string =>
+      construirNombreConExtension(documento.nombre, `_${sufijoArchivoMesa(mesa)}`, extension);
     setExportando(true);
     try {
-      const blob: Blob = await exportarRaster(texto, tamano, formato, CALIDAD_EXPORTACION);
-      descargarBlob(blob, construirNombreConExtension(documento.nombre, SUFIJO_SALIDA, extensionDeTipo(formato)));
+      if (area.tipo === "dibujo") {
+        descargarBlob(await archivo(texto, info.tamano), construirNombreConExtension(documento.nombre, SUFIJO_SALIDA, extension));
+      } else if (area.tipo === "mesa") {
+        const mesa: Mesa | undefined = mesasDibujo.mesas[area.indice];
+        if (mesa) {
+          const recorte: { texto: string; tamano: Tamano } = svgDeMesa(texto, mesa);
+          descargarBlob(await archivo(recorte.texto, recorte.tamano), nombreMesa(mesa));
+        }
+      } else {
+        const archivos: { nombre: string; blob: Blob }[] = [];
+        for (const mesa of mesasDibujo.mesas) {
+          const recorte: { texto: string; tamano: Tamano } = svgDeMesa(texto, mesa);
+          archivos.push({ nombre: nombreMesa(mesa), blob: await archivo(recorte.texto, recorte.tamano) });
+        }
+        descargarBlob(await crearZip(archivos), construirNombreConExtension(documento.nombre, "_mesas", "zip"));
+      }
     } catch (error: unknown) {
       console.error("[imagen/editar-svg] no se pudo exportar", error);
       setAviso({ tipo: "error", texto: "No se pudo generar la imagen. Prueba con una escala menor." });
@@ -1089,6 +1151,14 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
                     onAplicar={(tamano: Tamano): void => operar((actual: string): string => fijarTamanoSvg(actual, tamano))}
                   />
                 </Seccion>
+                <Seccion titulo={`Mesas de trabajo (${mesasDibujo.mesas.length})`}>
+                  <PanelMesas
+                    mesas={mesasDibujo.mesas}
+                    haySeleccion={seleccionValida.length > 0}
+                    onCambiar={cambiarMesas}
+                    onAnadir={anadirMesa}
+                  />
+                </Seccion>
                 <Seccion titulo={`Colores del documento (${colores.length})`}>
                   <PaletaColores
                     colores={colores}
@@ -1104,9 +1174,11 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
                 <Seccion titulo="Exportar">
                   <PanelExportar
                     tamano={info.tamano}
+                    mesas={mesasDibujo.mesas}
+                    tamanosMesas={mesasDibujo.tamanos}
                     exportando={exportando}
-                    onExportar={(formato: FormatoExportacion, tamano: Tamano): void => {
-                      void exportar(formato, tamano);
+                    onExportar={(formato: FormatoExportacion, escala: number, area: AreaExportacion): void => {
+                      void exportar(formato, escala, area);
                     }}
                   />
                 </Seccion>

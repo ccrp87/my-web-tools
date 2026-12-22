@@ -7,9 +7,16 @@ import { Icono } from "../components/Iconos";
 import type { TipoImagenSalida } from "../lib/archivos";
 import type { Tamano } from "../lib/recorte";
 import { tamanoExportacion } from "../lib/svg";
+import type { Mesa } from "../lib/svgMesas";
 
 export type FormatoExportacion = "svg" | TipoImagenSalida;
 type IdEscala = "1" | "2" | "4";
+
+/** Qué se exporta: el dibujo entero, una mesa (por índice) o todas las mesas en un ZIP. */
+export type AreaExportacion = { tipo: "dibujo" } | { tipo: "mesa"; indice: number } | { tipo: "todas" };
+
+const AREA_DIBUJO: string = "dibujo";
+const AREA_TODAS: string = "todas";
 
 const FORMATOS: readonly OpcionSegmento<FormatoExportacion>[] = [
   { id: "svg", etiqueta: "SVG" },
@@ -26,24 +33,62 @@ const ESCALAS: readonly OpcionSegmento<IdEscala>[] = [
 
 interface PanelExportarProps {
   tamano: Tamano;
+  mesas: readonly Mesa[];
+  /** Tamaño en píxeles de cada mesa. */
+  tamanosMesas: readonly Tamano[];
   exportando: boolean;
-  onExportar: (formato: FormatoExportacion, tamano: Tamano) => void;
+  onExportar: (formato: FormatoExportacion, escala: number, area: AreaExportacion) => void;
+}
+
+function leerArea(valor: string, mesas: number): AreaExportacion {
+  if (valor === AREA_TODAS && mesas > 0) {
+    return { tipo: "todas" };
+  }
+  const indice: number = Number(valor);
+  return Number.isInteger(indice) && indice >= 0 && indice < mesas ? { tipo: "mesa", indice } : { tipo: "dibujo" };
 }
 
 /** Descarga como SVG o como imagen PNG/WEBP/JPG a la escala elegida. */
-export function PanelExportar({ tamano, exportando, onExportar }: PanelExportarProps): React.JSX.Element {
+export function PanelExportar({
+  tamano,
+  mesas,
+  tamanosMesas,
+  exportando,
+  onExportar,
+}: PanelExportarProps): React.JSX.Element {
   const [formato, setFormato] = useState<FormatoExportacion>("svg");
   const [escala, setEscala] = useState<IdEscala>("1");
+  const [valorArea, setValorArea] = useState<string>(AREA_DIBUJO);
+  const area: AreaExportacion = leerArea(valorArea, mesas.length);
   const raster: boolean = formato !== "svg";
-  const destino: Tamano = raster ? tamanoExportacion(tamano, Number(escala)) : tamano;
+  const base: Tamano = area.tipo === "mesa" ? (tamanosMesas[area.indice] ?? tamano) : tamano;
+  const destino: Tamano = raster ? tamanoExportacion(base, Number(escala)) : base;
 
   return (
     <div className="flex flex-col gap-3">
+      {mesas.length > 0 && (
+        <label className="flex flex-col gap-1.5 text-[13px] text-zinc-600 dark:text-zinc-400">
+          Área
+          <select
+            value={area.tipo === "dibujo" ? AREA_DIBUJO : area.tipo === "todas" ? AREA_TODAS : String(area.indice)}
+            onChange={(evento): void => setValorArea(evento.target.value)}
+            className="h-7 rounded-md border border-black/[.1] bg-background px-2 text-[12px] font-medium text-black dark:border-white/[.15] dark:text-zinc-50"
+          >
+            <option value={AREA_DIBUJO}>Todo el dibujo</option>
+            {mesas.map((mesa: Mesa, indice: number) => (
+              <option key={indice} value={String(indice)}>
+                {mesa.nombre}
+              </option>
+            ))}
+            <option value={AREA_TODAS}>Todas las mesas (ZIP)</option>
+          </select>
+        </label>
+      )}
       <GrupoSegmentado etiqueta="Formato" opciones={FORMATOS} valor={formato} onCambio={setFormato} columnas={4} />
       {raster && (
         <div className="flex flex-col gap-2">
           <span className="text-[13px] text-zinc-600 dark:text-zinc-400">
-            Escala · {destino.ancho} × {destino.alto} px
+            {area.tipo === "todas" ? `Escala · ${escala}× cada mesa` : `Escala · ${destino.ancho} × ${destino.alto} px`}
           </span>
           <GrupoSegmentado etiqueta="Escala" opciones={ESCALAS} valor={escala} onCambio={setEscala} columnas={3} />
         </div>
@@ -51,7 +96,7 @@ export function PanelExportar({ tamano, exportando, onExportar }: PanelExportarP
       <button
         type="button"
         disabled={exportando}
-        onClick={(): void => onExportar(formato, destino)}
+        onClick={(): void => onExportar(formato, raster ? Number(escala) : 1, area)}
         className="flex h-8 items-center justify-center gap-2 rounded-md bg-foreground text-[12px] font-semibold text-background transition-colors hover:bg-[#383838] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#ccc]"
       >
         <Icono nombre="descargar" tamano={18} />

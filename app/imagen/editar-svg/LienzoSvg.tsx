@@ -43,6 +43,8 @@ import { cajaEnSistema, giroDeMatriz, matrizEnPadre } from "../lib/svgTransforma
 import type { Medidas } from "../lib/svgTransformacion";
 import { formatearTrazado, moverNodo, nodosDeTrazado, trazadoDePluma } from "../lib/svgTrazado";
 import { PASO_LAPIZ_PX, TOLERANCIA_LAPIZ_PX, trazadoDeLapiz } from "../lib/svgLapiz";
+import { leerMesas } from "../lib/svgMesas";
+import type { Mesa } from "../lib/svgMesas";
 import type { Comando, NodoPluma, NodoVisible, RefNodo } from "../lib/svgTrazado";
 import type { EstiloCopiado, EstiloSeleccion, Herramienta } from "./tipos";
 
@@ -60,6 +62,8 @@ const RADIO_CIERRE_PLUMA: number = 8;
 const SEPARACION_GIRO: number = 24;
 const LADO_MANIJA: number = 8;
 const COLOR_GUIA: string = "#4f46e5";
+/** Recuadro y nombre de las mesas de trabajo. */
+const COLOR_MESA: string = "#71717a";
 /** Guías inteligentes: un color distinto del de la selección. */
 const COLOR_AJUSTE: string = "#ec4899";
 /** Límite de objetos y nodos que se miran al ajustar (dibujos enormes no se atascan). */
@@ -116,8 +120,15 @@ interface RejillaVisible {
   paso: Punto;
 }
 
+/** Mesa de trabajo en pantalla: su contorno y dónde va el nombre. */
+interface MesaVisible {
+  nombre: string;
+  esquinas: Punto[];
+}
+
 interface Geometria {
   marco: MarcoSeleccion | null;
+  mesas: MesaVisible[];
   /** Contorno de cada elemento cuando hay varios seleccionados. */
   contornos: Punto[][];
   nodos: NodoVisible[];
@@ -126,7 +137,7 @@ interface Geometria {
   rejilla: RejillaVisible | null;
 }
 
-const GEOMETRIA_VACIA: Geometria = { marco: null, contornos: [], nodos: [], seleccionado: null, pluma: [], rejilla: null };
+const GEOMETRIA_VACIA: Geometria = { marco: null, mesas: [], contornos: [], nodos: [], seleccionado: null, pluma: [], rejilla: null };
 
 /** Ayudas visuales del gesto en curso (en coordenadas del dibujo en pantalla). */
 interface Ayudas {
@@ -595,6 +606,14 @@ export function LienzoSvg({
       }
     }
     const pantallaRaiz: Matriz | null = matrizPantalla(raiz);
+    const mesas: MesaVisible[] = pantallaRaiz
+      ? leerMesas(raiz).map(
+          (mesa: Mesa): MesaVisible => ({
+            nombre: mesa.nombre,
+            esquinas: esquinasDe(mesa).map((punto: Punto) => local(aplicar(pantallaRaiz, punto))),
+          }),
+        )
+      : [];
     const pluma: Punto[] = pantallaRaiz
       ? plumaRef.current.nodos.map((nodoPluma: NodoPluma) => local(aplicar(pantallaRaiz, nodoPluma.punto)))
       : [];
@@ -603,7 +622,7 @@ export function LienzoSvg({
       enPantalla && enPantalla.paso.x >= PASO_MINIMO_REJILLA && enPantalla.paso.y >= PASO_MINIMO_REJILLA
         ? { origen: local(enPantalla.origen), paso: enPantalla.paso }
         : null;
-    setGeometria({ marco, contornos, nodos, seleccionado: nodo?.indice ?? null, pluma, rejilla });
+    setGeometria({ marco, mesas, contornos, nodos, seleccionado: nodo?.indice ?? null, pluma, rejilla });
   }, [claveSeleccion, nodo, herramienta, aLocal, rejillaPantalla]);
 
   /** Vuelve a dibujar el SVG cuando cambia el texto o el tamaño de la vista. */
@@ -1402,7 +1421,7 @@ export function LienzoSvg({
     );
   };
 
-  const { marco, contornos, nodos, pluma, rejilla } = geometria;
+  const { marco, mesas, contornos, nodos, pluma, rejilla } = geometria;
   const { guias, recuadro } = ayudas;
 
   return (
@@ -1460,6 +1479,27 @@ export function LienzoSvg({
                   <rect width={anchoVista} height={altoVista} fill="url(#rejilla-lienzo)" />
                 </>
               )}
+              {mesas.map((mesa: MesaVisible, indice: number) => (
+                <g key={`m${indice}`}>
+                  <polygon
+                    points={mesa.esquinas.map((punto: Punto) => `${punto.x},${punto.y}`).join(" ")}
+                    fill="none"
+                    stroke={COLOR_MESA}
+                    strokeWidth={1}
+                    strokeDasharray="6 4"
+                  />
+                  <text
+                    x={mesa.esquinas[0].x}
+                    y={mesa.esquinas[0].y - 5}
+                    fill={COLOR_MESA}
+                    fontSize={11}
+                    fontWeight={600}
+                    fontFamily="system-ui, sans-serif"
+                  >
+                    {mesa.nombre}
+                  </text>
+                </g>
+              ))}
               {contornos.map((esquinas: Punto[], indice: number) => (
                 <polygon
                   key={`c${indice}`}
