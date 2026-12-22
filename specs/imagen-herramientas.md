@@ -235,7 +235,7 @@ desplaza.
     y `href="#id"` no se tocan.
 11. Tamaño: ancho y alto del SVG con proporción bloqueada por defecto; se
     añade `viewBox` si faltaba.
-12. Limpiar: quita comentarios, `<metadata>`, elementos y atributos de editores
+12. Limpiar: quita comentarios, `<metadata>` (salvo el de las mesas de trabajo), elementos y atributos de editores
     (Inkscape, Illustrator, Sketch, Serif, Figma, RDF, bloqueo del editor),
     `<script>`, eventos, enlaces `javascript:` y `<g>`/`<defs>` vacíos.
     Opcional: redondear la geometría a 1, 2 o 3 decimales y compactar. Informa
@@ -244,7 +244,9 @@ desplaza.
     arrastre es un paso; teclear seguido, mover con flechas o arrastrar un
     selector de color cuenta como uno solo.
 14. Descarga como SVG (`_editado.svg`) o como PNG, WEBP o JPG a 1×, 2× o 4×
-    (lado mayor máximo 8192 px, calidad 0.92).
+    (lado mayor máximo 8192 px, calidad 0.92). Con mesas de trabajo, «Área»
+    elige todo el dibujo, una mesa (`_<nombre-mesa>.<ext>`) o todas las
+    mesas en un ZIP (`_mesas.zip`, un archivo por mesa).
 15. Guardado en el navegador: nombre y código se guardan solos en
     `localStorage` (y al salir de la página), así que recargar (F5) restaura
     el documento; el historial de deshacer no se conserva. Ctrl+S guarda al
@@ -275,6 +277,16 @@ desplaza.
     Usa imagetracerjs (se carga al usarlo) sobre la imagen reducida a 800 px
     como mucho; lo transparente se descarta. Las imágenes enlazadas desde
     otro sitio sin CORS no se pueden leer: se avisa.
+21. Mesas de trabajo (pestaña Documento): zonas con nombre del dibujo, en
+    unidades del viewBox. «Todo el dibujo» crea una del tamaño del viewBox;
+    «De la selección» una que envuelve lo seleccionado. Nombre, X, Y, ancho
+    y alto se editan (se aplica al salir del campo o con Intro) y cada mesa
+    se puede eliminar; todo entra en deshacer. Se guardan dentro del SVG en
+    un `<metadata>` al final con elementos del espacio
+    `urn:my-web-tools:mesas-de-trabajo`. En el lienzo se ven como recuadros
+    discontinuos con su nombre. Al exportar una mesa se recorta el viewBox a
+    la mesa, el tamaño en píxeles sigue la escala del dibujo y el
+    `<metadata>` de las mesas no se incluye.
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.

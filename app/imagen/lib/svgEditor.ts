@@ -12,6 +12,7 @@ import {
   esEspacioEditor,
   redondearNumeros,
 } from "./svgLimpieza";
+import { esMetadatosMesas } from "./svgMesas";
 
 /** Operaciones del editor de SVG que necesitan DOM (solo en el navegador). */
 
@@ -123,7 +124,7 @@ export function limpiarSvg(texto: string, opciones: OpcionesLimpieza): string {
   quitarComentarios(raiz);
   for (const elemento of elementosDe(raiz)) {
     const sobra: boolean =
-      elemento.localName === "metadata" || esScript(elemento) || esEspacioEditor(elemento.namespaceURI);
+      (elemento.localName === "metadata" && !esMetadatosMesas(elemento)) || esScript(elemento) || esEspacioEditor(elemento.namespaceURI);
     if (sobra && elemento !== raiz) {
       elemento.parentNode?.removeChild(elemento);
     } else {
