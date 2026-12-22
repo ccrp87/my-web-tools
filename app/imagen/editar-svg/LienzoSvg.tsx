@@ -26,6 +26,7 @@ import {
 } from "../lib/svgEdicion";
 import { estiloParaCopiar } from "../lib/svgCuentagotas";
 import { leerDegradadoVivo } from "../lib/svgDegradados";
+import { leerEfectos } from "../lib/svgFiltros";
 import { leerLineas, registrarFuentesEnPagina } from "../lib/svgTexto";
 import type { AlineacionTexto } from "../lib/svgTexto";
 import { ADMITEN_FLECHAS, normalizarPatron, tieneMarcador } from "../lib/svgTrazoAvanzado";
@@ -267,6 +268,8 @@ export interface LienzoSvgProps {
   onAjuste: (ajuste: OpcionesAjuste) => void;
   /** El cuentagotas tomó el estilo de un elemento (`esTexto`: el origen es un texto). */
   onCuentagotas: (estilo: EstiloCopiado, esTexto: boolean) => void;
+  /** Clic derecho en el lienzo (coordenadas de la ventana); antes se elige lo que hay debajo. */
+  onMenuContextual: (x: number, y: number) => void;
 }
 
 function distancia(a: Punto, b: Punto): number {
@@ -332,6 +335,12 @@ function pesoDe(valor: string): number {
   return Number.isFinite(numero) ? numero : 400;
 }
 
+/** Shadow root (o documento) donde vive el elemento, para buscar sus definiciones. */
+function ambitoDe(elemento: Element): ParentNode {
+  const raiz: Node = elemento.getRootNode();
+  return raiz instanceof ShadowRoot || raiz instanceof Document ? raiz : elemento;
+}
+
 function estiloDe(elemento: Element): EstiloSeleccion {
   const calculado: CSSStyleDeclaration = getComputedStyle(elemento);
   const relleno: string = calculado.getPropertyValue("fill");
@@ -349,6 +358,8 @@ function estiloDe(elemento: Element): EstiloSeleccion {
     degradadoTrazo: leerDegradadoVivo(elemento, "stroke"),
     grosor: parseFloat(calculado.getPropertyValue("stroke-width")) || 0,
     opacidad: Number.isFinite(opacidad) ? opacidad : 1,
+    fusion: calculado.getPropertyValue("mix-blend-mode") || "normal",
+    efectos: leerEfectos(ambitoDe(elemento), elemento),
     discontinuo: normalizarPatron(calculado.getPropertyValue("stroke-dasharray")),
     extremo: EXTREMOS.find((valor: ExtremoTrazo) => valor === extremo) ?? "butt",
     union: UNIONES.find((valor: UnionTrazo) => valor === union) ?? "miter",
@@ -451,6 +462,7 @@ export function LienzoSvg({
   onMedidas,
   onAjuste,
   onCuentagotas,
+  onMenuContextual,
 }: LienzoSvgProps): React.JSX.Element {
   const marcoRef = useRef<HTMLDivElement>(null);
   const contenidoRef = useRef<HTMLDivElement>(null);
@@ -1027,6 +1039,24 @@ export function LienzoSvg({
     iniciarGrupo("mover", nueva, punto, MANIJAS[0]);
   };
 
+  /** Clic derecho: si lo de debajo no está elegido, pasa a ser la selección; luego se abre el menú. */
+  const alMenuContextual = (evento: EventoRaton<HTMLDivElement>): void => {
+    evento.preventDefault();
+    if (operacionRef.current) {
+      return;
+    }
+    if (herramienta === "seleccionar" || herramienta === "nodos") {
+      const profunda: string | null = rutaBajoPuntero({ x: evento.clientX, y: evento.clientY });
+      if (profunda !== null) {
+        const ruta: string = herramienta === "nodos" ? profunda : rutaAlPulsar(profunda, principal);
+        if (!seleccion.includes(ruta)) {
+          onSeleccionar([ruta]);
+        }
+      }
+    }
+    onMenuContextual(evento.clientX, evento.clientY);
+  };
+
   const alPulsar = (evento: EventoPuntero<HTMLDivElement>): void => {
     const raiz: Element | null = raizRef.current;
     const pantallaRaiz: Matriz | null = matrizPantalla(raiz);
@@ -1438,6 +1468,7 @@ export function LienzoSvg({
           }
         }}
         onDoubleClick={alDobleClic}
+        onContextMenu={alMenuContextual}
         className="lienzo-fondo min-h-0 flex-1 touch-none select-none overflow-auto"
         style={{ cursor: CURSOR_HERRAMIENTA[herramienta] }}
       >

@@ -1,4 +1,5 @@
 import type { Degradado } from "../lib/svgDegradados";
+import type { EfectosElemento } from "../lib/svgFiltros";
 import type { AlineacionTexto } from "../lib/svgTexto";
 import type { ExtremoTrazo, UnionTrazo } from "../lib/svgTrazoAvanzado";
 
@@ -39,6 +40,9 @@ export interface EstiloSeleccion {
   degradadoTrazo: Degradado | null;
   grosor: number;
   opacidad: number;
+  /** `mix-blend-mode` calculado («normal» si no tiene). */
+  fusion: string;
+  efectos: EfectosElemento;
   /** `stroke-dasharray` normalizado; `null` es continuo. */
   discontinuo: string | null;
   extremo: ExtremoTrazo;

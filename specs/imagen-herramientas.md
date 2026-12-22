@@ -244,9 +244,11 @@ desplaza.
     arrastre es un paso; teclear seguido, mover con flechas o arrastrar un
     selector de color cuenta como uno solo.
 14. Descarga como SVG (`_editado.svg`) o como PNG, WEBP o JPG a 1×, 2× o 4×
-    (lado mayor máximo 8192 px, calidad 0.92). Con mesas de trabajo, «Área»
-    elige todo el dibujo, una mesa (`_<nombre-mesa>.<ext>`) o todas las
-    mesas en un ZIP (`_mesas.zip`, un archivo por mesa).
+    (lado mayor máximo 8192 px, calidad 0.92). Con mesas de trabajo o con
+    algo seleccionado, «Área» elige todo el dibujo, solo lo seleccionado
+    (`_seleccion.<ext>`: recortado a su caja más lo que sobresale el trazo,
+    sin el resto de elementos gráficos), una mesa (`_<nombre-mesa>.<ext>`) o
+    todas las mesas en un ZIP (`_mesas.zip`, un archivo por mesa).
 15. Guardado en el navegador: nombre y código se guardan solos en
     `localStorage` (y al salir de la página), así que recargar (F5) restaura
     el documento; el historial de deshacer no se conserva. Ctrl+S guarda al
@@ -287,6 +289,22 @@ desplaza.
     discontinuos con su nombre. Al exportar una mesa se recorta el viewBox a
     la mesa, el tamaño en píxeles sigue la escala del dibujo y el
     `<metadata>` de las mesas no se incluye.
+22. Efectos (sección «Efectos» con algo seleccionado): modo de fusión
+    (`mix-blend-mode`, siempre en `style` porque no es atributo SVG),
+    desenfoque (0–20) y sombra paralela (X, Y, difuminado, color y
+    opacidad). Desenfoque y sombra van en un `<filter id="efecto-N">` propio
+    en `<defs>` (`feGaussianBlur` y `feDropShadow`, región del 200 % para no
+    cortar). Si el filtro solo lo usa ese elemento se reescribe; si es
+    compartido se crea otro; «Quitar efectos» borra la referencia y el filtro
+    huérfano. Un filtro del archivo con otras primitivas se avisa y se
+    reemplaza al cambiar.
+23. Menú contextual (clic derecho en el lienzo): si lo de debajo no estaba
+    elegido pasa a serlo. Con selección: cortar, copiar, pegar, duplicar,
+    agrupar, desagrupar, traer al frente, subir, bajar, enviar al fondo,
+    voltear horizontal y vertical, seleccionar todo y eliminar; sin
+    selección: pegar y seleccionar todo. Cortar, copiar y pegar usan el
+    portapapeles del navegador; si no lo permite se avisa y se sugiere el
+    atajo. Se cierra con Escape, al pulsar fuera, al desplazar o al elegir.
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.

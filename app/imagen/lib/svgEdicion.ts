@@ -282,6 +282,39 @@ export function moverCapa(raiz: Element, elemento: Element, direccion: Direccion
   return rutaDe(raiz, elemento);
 }
 
+export type OrdenCapa = DireccionCapa | "frente" | "fondo";
+
+/** Lleva el elemento encima (frente) o debajo (fondo) de todos sus hermanos gráficos. */
+function llevarAlExtremo(elemento: Element, orden: "frente" | "fondo"): void {
+  const padre: Element | null = elemento.parentElement;
+  const graficos: Element[] = padre ? hijos(padre).filter((hermano: Element) => esGrafico(hermano) && hermano !== elemento) : [];
+  if (graficos.length === 0) {
+    return;
+  }
+  if (orden === "frente") {
+    graficos[graficos.length - 1].after(elemento);
+  } else {
+    graficos[0].before(elemento);
+  }
+}
+
+/**
+ * Cambia el orden de apilado de varios elementos sin alterar su orden relativo
+ * y devuelve sus nuevas rutas.
+ */
+export function ordenarCapas(raiz: Element, elementos: readonly Element[], orden: OrdenCapa): string[] {
+  // Al subir o llevar al frente se empieza por el de más arriba; al bajar, por el de más abajo.
+  const secuencia: Element[] = orden === "subir" || orden === "fondo" ? [...elementos].reverse() : [...elementos];
+  for (const elemento of secuencia) {
+    if (orden === "subir" || orden === "bajar") {
+      moverCapa(raiz, elemento, orden);
+    } else {
+      llevarAlExtremo(elemento, orden);
+    }
+  }
+  return elementos.map((elemento: Element) => rutaDe(raiz, elemento));
+}
+
 /** Duplica el elemento justo encima del original (sin repetir ids) y devuelve la ruta de la copia. */
 export function duplicar(raiz: Element, elemento: Element): string {
   const copia: Element = elemento.cloneNode(true) as Element;
@@ -404,6 +437,9 @@ function escribirEstilo(elemento: Element, propiedad: string, valor: string | nu
   }
 }
 
+/** Propiedades CSS que no son atributos de presentación SVG: solo funcionan en `style`. */
+const SOLO_EN_ESTILO: ReadonlySet<string> = new Set<string>(["mix-blend-mode", "isolation"]);
+
 /**
  * Cambia una propiedad de presentación. Va al `style` en línea si ya estaba ahí o si el
  * documento tiene hojas `<style>` (que pisarían un atributo); si no, como atributo.
@@ -411,6 +447,7 @@ function escribirEstilo(elemento: Element, propiedad: string, valor: string | nu
  */
 export function fijarEstilo(raiz: Element, elemento: Element, propiedad: string, valor: string | null): void {
   const enEstilo: boolean =
+    SOLO_EN_ESTILO.has(propiedad) ||
     leerPropiedadEstilo(elemento.getAttribute("style"), propiedad) !== null ||
     Array.from(raiz.getElementsByTagName("style")).some((estilo: Element) => !estilo.hasAttribute(ATRIBUTO_FUENTE));
   if (enEstilo && valor !== null) {
