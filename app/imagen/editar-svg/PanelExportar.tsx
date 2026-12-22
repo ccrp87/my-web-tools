@@ -13,9 +13,14 @@ export type FormatoExportacion = "svg" | TipoImagenSalida;
 type IdEscala = "1" | "2" | "4";
 
 /** Qué se exporta: el dibujo entero, una mesa (por índice) o todas las mesas en un ZIP. */
-export type AreaExportacion = { tipo: "dibujo" } | { tipo: "mesa"; indice: number } | { tipo: "todas" };
+export type AreaExportacion =
+  | { tipo: "dibujo" }
+  | { tipo: "seleccion" }
+  | { tipo: "mesa"; indice: number }
+  | { tipo: "todas" };
 
 const AREA_DIBUJO: string = "dibujo";
+const AREA_SELECCION: string = "seleccion";
 const AREA_TODAS: string = "todas";
 
 const FORMATOS: readonly OpcionSegmento<FormatoExportacion>[] = [
@@ -36,13 +41,17 @@ interface PanelExportarProps {
   mesas: readonly Mesa[];
   /** Tamaño en píxeles de cada mesa. */
   tamanosMesas: readonly Tamano[];
+  haySeleccion: boolean;
   exportando: boolean;
   onExportar: (formato: FormatoExportacion, escala: number, area: AreaExportacion) => void;
 }
 
-function leerArea(valor: string, mesas: number): AreaExportacion {
+function leerArea(valor: string, mesas: number, haySeleccion: boolean): AreaExportacion {
   if (valor === AREA_TODAS && mesas > 0) {
     return { tipo: "todas" };
+  }
+  if (valor === AREA_SELECCION && haySeleccion) {
+    return { tipo: "seleccion" };
   }
   const indice: number = Number(valor);
   return Number.isInteger(indice) && indice >= 0 && indice < mesas ? { tipo: "mesa", indice } : { tipo: "dibujo" };
@@ -53,34 +62,36 @@ export function PanelExportar({
   tamano,
   mesas,
   tamanosMesas,
+  haySeleccion,
   exportando,
   onExportar,
 }: PanelExportarProps): React.JSX.Element {
   const [formato, setFormato] = useState<FormatoExportacion>("svg");
   const [escala, setEscala] = useState<IdEscala>("1");
   const [valorArea, setValorArea] = useState<string>(AREA_DIBUJO);
-  const area: AreaExportacion = leerArea(valorArea, mesas.length);
+  const area: AreaExportacion = leerArea(valorArea, mesas.length, haySeleccion);
   const raster: boolean = formato !== "svg";
   const base: Tamano = area.tipo === "mesa" ? (tamanosMesas[area.indice] ?? tamano) : tamano;
   const destino: Tamano = raster ? tamanoExportacion(base, Number(escala)) : base;
 
   return (
     <div className="flex flex-col gap-3">
-      {mesas.length > 0 && (
+      {(mesas.length > 0 || haySeleccion) && (
         <label className="flex flex-col gap-1.5 text-[13px] text-zinc-600 dark:text-zinc-400">
           Área
           <select
-            value={area.tipo === "dibujo" ? AREA_DIBUJO : area.tipo === "todas" ? AREA_TODAS : String(area.indice)}
+            value={area.tipo === "mesa" ? String(area.indice) : area.tipo}
             onChange={(evento): void => setValorArea(evento.target.value)}
             className="h-7 rounded-md border border-black/[.1] bg-background px-2 text-[12px] font-medium text-black dark:border-white/[.15] dark:text-zinc-50"
           >
             <option value={AREA_DIBUJO}>Todo el dibujo</option>
+            {haySeleccion && <option value={AREA_SELECCION}>Solo lo seleccionado</option>}
             {mesas.map((mesa: Mesa, indice: number) => (
               <option key={indice} value={String(indice)}>
                 {mesa.nombre}
               </option>
             ))}
-            <option value={AREA_TODAS}>Todas las mesas (ZIP)</option>
+            {mesas.length > 0 && <option value={AREA_TODAS}>Todas las mesas (ZIP)</option>}
           </select>
         </label>
       )}
@@ -88,7 +99,11 @@ export function PanelExportar({
       {raster && (
         <div className="flex flex-col gap-2">
           <span className="text-[13px] text-zinc-600 dark:text-zinc-400">
-            {area.tipo === "todas" ? `Escala · ${escala}× cada mesa` : `Escala · ${destino.ancho} × ${destino.alto} px`}
+            {area.tipo === "todas"
+              ? `Escala · ${escala}× cada mesa`
+              : area.tipo === "seleccion"
+                ? `Escala · ${escala}× la selección`
+                : `Escala · ${destino.ancho} × ${destino.alto} px`}
           </span>
           <GrupoSegmentado etiqueta="Escala" opciones={ESCALAS} valor={escala} onCambio={setEscala} columnas={3} />
         </div>

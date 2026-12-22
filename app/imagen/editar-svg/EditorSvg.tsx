@@ -28,6 +28,8 @@ import type { FuenteDisponible } from "../lib/svgTexto";
 import { pasoRejillaInicial } from "../lib/svgAjuste";
 import { aplicarCombinacion, combinarTrazados, etiquetaCombinable, prepararCombinacion } from "../lib/svgBuscatrazos";
 import type { Combinacion, OperacionTrazados } from "../lib/svgBuscatrazos";
+import { escribirEfectos } from "../lib/svgFiltros";
+import type { Efectos } from "../lib/svgFiltros";
 import { crearMascara, puedeEnmascararCon, quitarMascara } from "../lib/svgMascaras";
 import type { TipoMascara } from "../lib/svgMascaras";
 import { aplicarVectorizado, calcarImagen, enlaceDeImagen } from "../lib/svgVectorizar";
@@ -56,13 +58,22 @@ import {
   modificarElemento,
   modificarSvg,
   moverCapa,
+  ordenarCapas,
   rutaDe,
 } from "../lib/svgEdicion";
-import type { Capa, DireccionCapa } from "../lib/svgEdicion";
+import type { Capa, DireccionCapa, OrdenCapa } from "../lib/svgEdicion";
 import { grosorInicial, OPCIONES_FORMA_INICIALES } from "../lib/svgFormas";
 import type { EstiloNuevo, OpcionesForma } from "../lib/svgFormas";
 import { bytesDeTexto } from "../lib/svgLimpieza";
-import { escribirMesas, leerMesasDeTexto, mesaDeCaja, sufijoArchivoMesa, svgDeMesa } from "../lib/svgMesas";
+import {
+  escribirMesas,
+  leerMesasDeTexto,
+  mesaDeCaja,
+  recortarSvg,
+  sobresaleTrazo,
+  sufijoArchivoMesa,
+  svgDeMesa,
+} from "../lib/svgMesas";
 import type { Mesa, MesasDelDibujo } from "../lib/svgMesas";
 import { desplazarTransform } from "../lib/svgManipulacion";
 import { aplicar, invertir, traslacion } from "../lib/svgMatriz";
@@ -83,6 +94,9 @@ import { DialogoConfirmar, DialogoInicio } from "./DialogosEditor";
 import { LienzoSvg } from "./LienzoSvg";
 import type { GeometriaElemento, LienzoApi, OpcionesAjuste } from "./LienzoSvg";
 import { PanelCapas } from "./PanelCapas";
+import { MenuContextual } from "./MenuContextual";
+import type { GruposMenu, OpcionMenu } from "./MenuContextual";
+import { PanelEfectos } from "./PanelEfectos";
 import { PanelSeleccion } from "./PanelSeleccion";
 import type { AccionesNodo, AccionNodo } from "./PanelSeleccion";
 import { PanelTransformar } from "./PanelTransformar";
@@ -217,6 +231,20 @@ interface EditorSvgProps {
   urlVolver: string;
 }
 
+/** Acciones del menú del clic derecho. */
+type AccionMenu =
+  | "cortar"
+  | "copiar"
+  | "pegar"
+  | "duplicar"
+  | "agrupar"
+  | "desagrupar"
+  | OrdenCapa
+  | "voltear-h"
+  | "voltear-v"
+  | "todo"
+  | "eliminar";
+
 const suscribirNada = (): (() => void) => (): void => undefined;
 
 /**
@@ -242,6 +270,8 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
   const lienzoRef = useRef<LienzoApi>(null);
   /** Pegados seguidos desde la última copia: cada uno se desplaza un poco más. */
   const pegadosRef = useRef<number>(0);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const cerrarMenu = useCallback((): void => setMenu(null), []);
   const [inicioAbierto, setInicioAbierto] = useState<boolean>(false);
   const [confirmarCierre, setConfirmarCierre] = useState<boolean>(false);
   const [exportando, setExportando] = useState<boolean>(false);
@@ -786,6 +816,136 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     return (): void => window.removeEventListener("keydown", alTeclear);
   }, []);
 
+  /** Pega código SVG desplazado de lo anterior; `false` si el texto no era SVG. */
+  const pegarTexto = (contenido: string): boolean => {
+    if (!info) {
+      return false;
+    }
+    const paso: number = Math.max(1, Math.round(Math.max(info.tamano.ancho, info.tamano.alto) * FRACCION_DESPLAZAMIENTO_PEGADO));
+    try {
+      const pegado: Pegado | null = pegarEnSvg(texto, contenido, paso * (pegadosRef.current + 1));
+      if (!pegado) {
+        return false;
+      }
+      pegadosRef.current += 1;
+      cambiar(pegado.texto);
+      seleccionar(pegado.rutas);
+      elegirHerramienta("seleccionar");
+      return true;
+    } catch (error: unknown) {
+      informarError(error);
+      return true;
+    }
+  };
+
+  /** Al cortar, lo pegado vuelve a su sitio; al copiar, se pega desplazado. */
+  const trasCopiar = (cortar: boolean): void => {
+    pegadosRef.current = cortar ? -1 : 0;
+    if (cortar) {
+      eliminarSeleccion();
+    }
+  };
+
+  /** Copiar y cortar desde el menú (sin evento del portapapeles). */
+  const copiarDesdeMenu = async (cortar: boolean): Promise<void> => {
+    const copiado: string | null = seleccionValida.length > 0 ? copiarElementos(texto, seleccionValida) : null;
+    if (copiado === null) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(copiado);
+      trasCopiar(cortar);
+    } catch {
+      setAviso({ tipo: "error", texto: `El navegador no dejó usar el portapapeles; usa ${cortar ? "Ctrl+X" : "Ctrl+C"}.` });
+    }
+  };
+
+  const pegarDesdeMenu = async (): Promise<void> => {
+    try {
+      const contenido: string = await navigator.clipboard.readText();
+      if (!pegarTexto(contenido)) {
+        setAviso({ tipo: "info", texto: "El portapapeles no tiene código SVG." });
+      }
+    } catch {
+      setAviso({ tipo: "error", texto: "El navegador no dejó leer el portapapeles; usa Ctrl+V." });
+    }
+  };
+
+  const ordenarSeleccion = (orden: OrdenCapa): void => {
+    editarYSeleccionar((raiz: Element): string[] => ordenarCapas(raiz, elementosEnRutas(raiz, seleccionValida), orden));
+  };
+
+  /** Opciones del clic derecho según lo que haya elegido (solo datos; las ejecuta `ejecutarMenu`). */
+  const gruposMenu = (): GruposMenu<AccionMenu> => {
+    const pegar: OpcionMenu<AccionMenu> = { id: "pegar", etiqueta: "Pegar", atajo: "Ctrl+V" };
+    const todo: OpcionMenu<AccionMenu> = { id: "todo", etiqueta: "Seleccionar todo", atajo: "Ctrl+A" };
+    if (seleccionValida.length === 0) {
+      return [[pegar], [todo]];
+    }
+    return [
+      [
+        { id: "cortar", etiqueta: "Cortar", atajo: "Ctrl+X" },
+        { id: "copiar", etiqueta: "Copiar", atajo: "Ctrl+C" },
+        pegar,
+        { id: "duplicar", etiqueta: "Duplicar", atajo: "Ctrl+D" },
+      ],
+      [
+        { id: "agrupar", etiqueta: "Agrupar", atajo: "Ctrl+G", deshabilitada: seleccionValida.length < 2 },
+        { id: "desagrupar", etiqueta: "Desagrupar", atajo: "Ctrl+Mayús+G", deshabilitada: estiloSeleccion?.etiqueta !== "g" },
+      ],
+      [
+        { id: "frente", etiqueta: "Traer al frente" },
+        { id: "subir", etiqueta: "Subir" },
+        { id: "bajar", etiqueta: "Bajar" },
+        { id: "fondo", etiqueta: "Enviar al fondo" },
+      ],
+      [
+        { id: "voltear-h", etiqueta: "Voltear horizontal", atajo: "Mayús+H" },
+        { id: "voltear-v", etiqueta: "Voltear vertical", atajo: "Mayús+V" },
+      ],
+      [todo],
+      [{ id: "eliminar", etiqueta: "Eliminar", atajo: "Supr", peligrosa: true }],
+    ];
+  };
+
+  const ejecutarMenu = (accion: AccionMenu): void => {
+    switch (accion) {
+      case "cortar":
+      case "copiar":
+        void copiarDesdeMenu(accion === "cortar");
+        return;
+      case "pegar":
+        void pegarDesdeMenu();
+        return;
+      case "duplicar":
+        duplicarSeleccion();
+        return;
+      case "agrupar":
+        agruparSeleccion();
+        return;
+      case "desagrupar":
+        desagruparSeleccion();
+        return;
+      case "frente":
+      case "subir":
+      case "bajar":
+      case "fondo":
+        ordenarSeleccion(accion);
+        return;
+      case "voltear-h":
+      case "voltear-v":
+        voltear(accion === "voltear-h" ? "horizontal" : "vertical");
+        return;
+      case "todo":
+        elegirHerramienta("seleccionar");
+        seleccionarTodo();
+        return;
+      case "eliminar":
+        eliminarSeleccion();
+        return;
+    }
+  };
+
   // Copiar, cortar y pegar con el portapapeles del sistema (código SVG en texto).
   const portapapelesRef = useRef<(evento: ClipboardEvent) => void>((): void => undefined);
   useEffect(() => {
@@ -800,20 +960,8 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
           void insertarArchivoImagen(imagen);
           return;
         }
-        const contenido: string = evento.clipboardData.getData("text/plain");
-        const paso: number = Math.max(1, Math.round(Math.max(info.tamano.ancho, info.tamano.alto) * FRACCION_DESPLAZAMIENTO_PEGADO));
-        try {
-          const pegado: Pegado | null = pegarEnSvg(texto, contenido, paso * (pegadosRef.current + 1));
-          if (!pegado) {
-            return;
-          }
+        if (pegarTexto(evento.clipboardData.getData("text/plain"))) {
           evento.preventDefault();
-          pegadosRef.current += 1;
-          cambiar(pegado.texto);
-          seleccionar(pegado.rutas);
-          elegirHerramienta("seleccionar");
-        } catch (error: unknown) {
-          informarError(error);
         }
         return;
       }
@@ -823,11 +971,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
       }
       evento.preventDefault();
       evento.clipboardData.setData("text/plain", copiado);
-      // Al cortar, lo pegado vuelve a su sitio; al copiar, se pega desplazado.
-      pegadosRef.current = evento.type === "cut" ? -1 : 0;
-      if (evento.type === "cut") {
-        eliminarSeleccion();
-      }
+      trasCopiar(evento.type === "cut");
     };
   });
   useEffect(() => {
@@ -871,13 +1015,33 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     }
   };
 
-  const anadirMesa = (origen: OrigenMesa): void => {
-    let caja: Rect | null = mesasDibujo.vista;
-    if (origen === "seleccion") {
-      const enPantalla: Rect | null = unirCajas(medirSeleccion().map((geometria: GeometriaElemento) => geometria.caja));
-      const documentoPantalla: Matriz | null | undefined = lienzoRef.current?.documento();
-      caja = enPantalla && documentoPantalla ? cajaEnDibujo(enPantalla, invertir(documentoPantalla)) : null;
+  /** Caja de la selección en unidades del dibujo (necesita el lienzo en pantalla). */
+  const cajaSeleccion = (): Rect | null => {
+    const enPantalla: Rect | null = unirCajas(medirSeleccion().map((geometria: GeometriaElemento) => geometria.caja));
+    const documentoPantalla: Matriz | null | undefined = lienzoRef.current?.documento();
+    return enPantalla && documentoPantalla ? cajaEnDibujo(enPantalla, invertir(documentoPantalla)) : null;
+  };
+
+  /** Solo lo seleccionado, recortado a su caja (más lo que sobresalen los trazos). */
+  const svgDeSeleccion = (): { texto: string; tamano: Tamano } | null => {
+    const caja: Rect | null = cajaSeleccion();
+    if (!caja) {
+      return null;
     }
+    const margen: number = modificarSvg(texto, (raiz: Element): number =>
+      sobresaleTrazo(elementosEnRutas(raiz, seleccionValida)),
+    ).resultado;
+    const conMargen: Rect = {
+      x: caja.x - margen,
+      y: caja.y - margen,
+      ancho: caja.ancho + 2 * margen,
+      alto: caja.alto + 2 * margen,
+    };
+    return recortarSvg(texto, conMargen, seleccionValida);
+  };
+
+  const anadirMesa = (origen: OrigenMesa): void => {
+    const caja: Rect | null = origen === "seleccion" ? cajaSeleccion() : mesasDibujo.vista;
     if (caja) {
       cambiarMesas([...mesasDibujo.mesas, mesaDeCaja(caja, mesasDibujo.mesas)]);
     }
@@ -896,7 +1060,15 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
       construirNombreConExtension(documento.nombre, `_${sufijoArchivoMesa(mesa)}`, extension);
     setExportando(true);
     try {
-      if (area.tipo === "dibujo") {
+      if (area.tipo === "seleccion") {
+        const recorte: { texto: string; tamano: Tamano } | null = svgDeSeleccion();
+        if (recorte) {
+          descargarBlob(
+            await archivo(recorte.texto, recorte.tamano),
+            construirNombreConExtension(documento.nombre, "_seleccion", extension),
+          );
+        }
+      } else if (area.tipo === "dibujo") {
         descargarBlob(await archivo(texto, info.tamano), construirNombreConExtension(documento.nombre, SUFIJO_SALIDA, extension));
       } else if (area.tipo === "mesa") {
         const mesa: Mesa | undefined = mesasDibujo.mesas[area.indice];
@@ -997,6 +1169,23 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
             onNodo={accionNodo}
           />
         </Seccion>
+        <Seccion titulo="Efectos">
+          <PanelEfectos
+            fusion={estiloSeleccion.fusion}
+            efectos={estiloSeleccion.efectos}
+            onFusion={(modo: string): void =>
+              editarSeleccion((elemento: Element, raiz: Element): void =>
+                aplicarEstilo(raiz, elemento, "mix-blend-mode", modo === "normal" ? null : modo),
+              )
+            }
+            onEfectos={(efectos: Efectos, grupo: string): void =>
+              editarSeleccion(
+                (elemento: Element, raiz: Element): void => escribirEfectos(raiz, elemento, efectos),
+                `${grupo}:${claveSeleccion}`,
+              )
+            }
+          />
+        </Seccion>
       </>
     ) : (
       <div className="flex flex-col gap-2 px-3 py-4 text-[12px] leading-5 text-zinc-500 dark:text-zinc-400">
@@ -1012,6 +1201,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
 
   return (
     <div data-app-diseno="" className="flex flex-col bg-background text-zinc-900 lg:h-dvh lg:overflow-hidden dark:text-zinc-100">
+      {menu && info && <MenuContextual x={menu.x} y={menu.y} grupos={gruposMenu()} onElegir={ejecutarMenu} onCerrar={cerrarMenu} />}
       <BarraArchivo
         urlVolver={urlVolver}
         nombre={documento.nombre}
@@ -1093,6 +1283,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               onMedidas={setMedidas}
               onAjuste={setAjuste}
               onCuentagotas={copiarEstilo}
+              onMenuContextual={(x: number, y: number): void => setMenu({ x, y })}
             />
           ) : (
             <div className="lienzo-fondo flex flex-1 items-center justify-center p-6">
@@ -1176,6 +1367,7 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
                     tamano={info.tamano}
                     mesas={mesasDibujo.mesas}
                     tamanosMesas={mesasDibujo.tamanos}
+                    haySeleccion={seleccionValida.length > 0}
                     exportando={exportando}
                     onExportar={(formato: FormatoExportacion, escala: number, area: AreaExportacion): void => {
                       void exportar(formato, escala, area);

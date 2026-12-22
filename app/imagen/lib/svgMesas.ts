@@ -2,7 +2,9 @@ import type { Rect, Tamano } from "./recorte";
 import { leerViewBox } from "./svg";
 import { leerSvg } from "./svgDocumento";
 import type { SvgLeido } from "./svgDocumento";
-import { ESPACIO_SVG, serializar } from "./svgEdicion";
+import { esGrafico, ESPACIO_SVG, serializar } from "./svgEdicion";
+import { leerPropiedadEstilo } from "./svgEstilo";
+import { contiene } from "./svgRutas";
 
 /**
  * Mesas de trabajo: zonas con nombre del dibujo que se exportan por separado.
@@ -188,14 +190,61 @@ export function vistaDeSvg(leido: SvgLeido): Rect {
   );
 }
 
-/** SVG con solo lo que cae dentro de la mesa: viewBox recortado y tamaño en píxeles de la mesa. */
-export function svgDeMesa(texto: string, mesa: Mesa): { texto: string; tamano: Tamano } {
+/** Valor de una propiedad de presentación (el `style` manda sobre el atributo). */
+function propiedad(elemento: Element, nombre: string): string | null {
+  return leerPropiedadEstilo(elemento.getAttribute("style"), nombre) ?? elemento.getAttribute(nombre);
+}
+
+/** Medio grosor del trazo más grueso dentro de los elementos (lo que sobresale de su caja). */
+export function sobresaleTrazo(elementos: readonly Element[]): number {
+  let mayor: number = 0;
+  for (const elemento of elementos) {
+    for (const interno of [elemento, ...Array.from(elemento.getElementsByTagName("*"))]) {
+      const trazo: string | null = propiedad(interno, "stroke");
+      const grosor: number = parseFloat(propiedad(interno, "stroke-width") ?? "1");
+      if (trazo !== null && trazo !== "none" && Number.isFinite(grosor)) {
+        mayor = Math.max(mayor, grosor);
+      }
+    }
+  }
+  return mayor / 2;
+}
+
+/** Quita los elementos gráficos que no están en `rutas` ni las contienen (defs y estilos se quedan). */
+function dejarSolo(elemento: Element, ruta: string, rutas: readonly string[]): void {
+  Array.from(elemento.children).forEach((hijo: Element, indice: number): void => {
+    const rutaHijo: string = ruta === "" ? String(indice) : `${ruta}/${indice}`;
+    if (rutas.includes(rutaHijo)) {
+      return;
+    }
+    if (rutas.some((elegida: string) => contiene(rutaHijo, elegida))) {
+      dejarSolo(hijo, rutaHijo, rutas);
+    } else if (esGrafico(hijo)) {
+      hijo.remove();
+    }
+  });
+}
+
+/**
+ * SVG recortado a `caja` (unidades del dibujo) con el tamaño en píxeles que le
+ * toca por la escala del dibujo y sin el `<metadata>` de las mesas. Con
+ * `rutas`, solo quedan esos elementos.
+ */
+export function recortarSvg(texto: string, caja: Rect, rutas?: readonly string[]): { texto: string; tamano: Tamano } {
   const leido: SvgLeido = leerSvg(texto);
-  const tamano: Tamano = tamanoMesa(mesa, leido.intrinseco, vistaDeSvg(leido));
+  const tamano: Tamano = tamanoMesa({ nombre: "", ...caja }, leido.intrinseco, vistaDeSvg(leido));
   const { raiz } = leido;
   metadatosDe(raiz)?.remove();
-  raiz.setAttribute("viewBox", `${mesa.x} ${mesa.y} ${mesa.ancho} ${mesa.alto}`);
+  if (rutas) {
+    dejarSolo(raiz, "", rutas);
+  }
+  raiz.setAttribute("viewBox", `${caja.x} ${caja.y} ${caja.ancho} ${caja.alto}`);
   raiz.setAttribute("width", String(tamano.ancho));
   raiz.setAttribute("height", String(tamano.alto));
   return { texto: serializar(raiz), tamano };
+}
+
+/** SVG con solo lo que cae dentro de la mesa. */
+export function svgDeMesa(texto: string, mesa: Mesa): { texto: string; tamano: Tamano } {
+  return recortarSvg(texto, mesa);
 }
