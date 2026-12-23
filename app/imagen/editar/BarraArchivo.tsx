@@ -22,6 +22,9 @@ interface BarraArchivoProps {
   onAbrirDrive: () => void;
   onGuardarDrive: () => void;
   onReconectar: () => void;
+  /** Correo de la cuenta de Google Drive conectada, o `null`. */
+  cuentaDrive: string | null;
+  onDesconectarDrive: () => void;
   onDescargar: () => void;
   onCerrar: () => void;
   onDeshacer: () => void;
@@ -196,6 +199,9 @@ export function BarraArchivo(props: BarraArchivoProps): React.JSX.Element {
     },
     { icono: "descargar", texto: "Descargar SVG", accion: props.onDescargar },
     { icono: "cerrar", texto: "Cerrar lienzo", accion: props.onCerrar },
+    ...(props.cuentaDrive
+      ? [{ icono: "nube" as NombreIcono, texto: `Desconectar Google Drive (${props.cuentaDrive})`, accion: props.onDesconectarDrive }]
+      : []),
   ];
   const vistaLocal: VistaEstado = VISTAS_LOCAL[estadoLocal];
 

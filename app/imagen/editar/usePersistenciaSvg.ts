@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isGoogleDriveCancellation } from "@/app/lib/googleDrive";
+import { disconnectGoogleDriveAccount, subscribeGoogleDriveAccount } from "@/app/lib/googleDriveAccount";
+import type { GoogleDriveAccount } from "@/app/lib/googleDriveAccount";
 import type { DrivePickedFile } from "@/app/lib/googleDrive";
 import { esArchivoDriveInexistente } from "@/app/lib/googleDriveDocumento";
 import type { ArchivoDescargado, ResultadoSincronizacion } from "@/app/lib/googleDriveDocumento";
@@ -40,6 +42,8 @@ export interface PersistenciaSvg {
   /** Vincula el documento a un archivo de Drive (eligiendo carpeta) o sube ya los cambios. */
   guardarEnDrive: () => Promise<void>;
   reconectarDrive: () => Promise<void>;
+  /** Desconecta la cuenta de Google Drive; el documento sigue en el navegador sin vínculo. */
+  desconectarDrive: () => Promise<void>;
   /** Guarda ya en el navegador (y en Drive si está vinculado). */
   guardarAhora: () => void;
   /** Cierra el documento y borra la copia del navegador (el archivo de Drive no se toca). */
@@ -109,6 +113,18 @@ export function usePersistenciaSvg(
     const temporizador: number = window.setTimeout(guardarLocal, ESPERA_LOCAL_MS);
     return (): void => window.clearTimeout(temporizador);
   }, [abierto, nombre, texto, idDrive, sucioDrive, guardarLocal]);
+
+  // Si se desconecta Drive (aquí o en otra herramienta) el documento deja de estar vinculado.
+  useEffect(
+    () =>
+      subscribeGoogleDriveAccount((cuenta: GoogleDriveAccount | null): void => {
+        if (cuenta === null) {
+          setIdDrive(null);
+          setNecesitaAuth(false);
+        }
+      }),
+    [],
+  );
 
   // Al recargar o cerrar la pestaña antes de que venza la espera, se guarda en el acto.
   useEffect(() => {
@@ -286,6 +302,11 @@ export function usePersistenciaSvg(
     abrirDeDrive,
     guardarEnDrive,
     reconectarDrive: (): Promise<void> => sincronizar(true),
+    desconectarDrive: async (): Promise<void> => {
+      setIdDrive(null);
+      setNecesitaAuth(false);
+      await disconnectGoogleDriveAccount();
+    },
     guardarAhora,
     cerrar,
     dialogoCarpeta: driveFolderDialog,

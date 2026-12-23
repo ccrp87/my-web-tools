@@ -10,6 +10,7 @@ import {
   getGoogleDriveAccessToken,
   GoogleDriveHttpError,
   onGoogleDriveTokenGranted,
+  revokeGoogleDriveAccess,
 } from "./googleDrive";
 
 export interface GoogleDriveAccount {
@@ -86,6 +87,24 @@ async function fetchAccount(accessToken: string): Promise<GoogleDriveAccount> {
 onGoogleDriveTokenGranted(async (accessToken: string): Promise<void> => {
   storeAccount(await fetchAccount(accessToken));
 });
+
+/**
+ * Desconecta Google Drive de las herramientas: retira el permiso en Google,
+ * olvida el token y la cuenta, y avisa a los suscriptores con cuenta `null`.
+ */
+export async function disconnectGoogleDriveAccount(): Promise<void> {
+  const previous: GoogleDriveAccount | null = readGoogleDriveAccount();
+  await revokeGoogleDriveAccess();
+  cachedAccount = null;
+  try {
+    window.localStorage.removeItem(ACCOUNT_STORAGE_KEY);
+  } catch {
+    // Sin almacenamiento: no había nada guardado.
+  }
+  if (previous) {
+    listeners.forEach((listener: AccountListener) => listener(null, previous));
+  }
+}
 
 /** Abre el selector de cuentas de Google y conecta la elegida. Lanza si el usuario cancela. */
 export async function switchGoogleDriveAccount(): Promise<GoogleDriveAccount | null> {
