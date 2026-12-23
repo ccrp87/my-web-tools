@@ -10,6 +10,8 @@ import { tramoEsCompleto } from "./components/AjusteTramo";
 import { useEdicion } from "./components/useEdicion";
 import type { EstadoEdicion } from "./components/useEdicion";
 import { useExportacion } from "./components/useExportacion";
+import { useHistorial } from "./components/useHistorial";
+import type { Historial } from "./components/useHistorial";
 import type { Exportacion } from "./components/useExportacion";
 import { useGrabacion } from "./components/useGrabacion";
 import type { Grabacion } from "./components/useGrabacion";
@@ -23,7 +25,14 @@ import { HERRAMIENTAS } from "./herramientas/registro";
 import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
 import { duracionFinal, resumenCambios } from "./lib/edicion";
-import type { Cambio, IdCambio, Tramo } from "./lib/edicion";
+import type { Cambio, Edicion, IdCambio, Tramo } from "./lib/edicion";
+
+/** Lo que se guarda en el historial: la edición y el tramo marcado. */
+interface Instantanea {
+  edicion: Edicion;
+  inicio: number;
+  fin: number;
+}
 
 interface EditorVideoProps {
   /** Enlace a la portada, o `null` si no hay a dónde volver. */
@@ -70,7 +79,21 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const proceso: ProcesoVideo = useProcesoVideo({ usaFfmpeg: true, videoRef });
   const rangoBase: Rango = useRango(proceso.url, proceso.duracion);
-  const estado: EstadoEdicion = useEdicion(proceso.url, proceso.invalidar);
+  const estadoBase: EstadoEdicion = useEdicion(proceso.url, proceso.invalidar);
+  const historial: Historial<Instantanea> = useHistorial<Instantanea>(proceso.url);
+  const instantanea = (): Instantanea => ({ edicion: estadoBase.edicion, inicio: rangoBase.inicio, fin: rangoBase.fin });
+  // Los cambios hechos por el usuario pasan por el historial; `actualizar` (tareas asíncronas) no.
+  const estado: EstadoEdicion = {
+    ...estadoBase,
+    cambiar: (parcial: Partial<Edicion>): void => {
+      historial.registrar(instantanea(), `edicion:${Object.keys(parcial).join(",")}`);
+      estadoBase.cambiar(parcial);
+    },
+    restablecer: (id: Exclude<IdCambio, "tramo">): void => {
+      historial.registrar(instantanea(), `restablecer:${id}`);
+      estadoBase.restablecer(id);
+    },
+  };
   const [idHerramienta, setIdHerramienta] = useState<IdHerramienta>("recortar");
   const herramienta: DatosHerramienta =
     HERRAMIENTAS.find((datos: DatosHerramienta): boolean => datos.id === idHerramienta) ?? HERRAMIENTAS[0];
@@ -85,6 +108,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const rango: Rango = {
     ...rangoBase,
     fijar: (inicio: number, fin: number): void => {
+      historial.registrar(instantanea(), "tramo");
       rangoBase.fijar(inicio, fin);
       proceso.invalidar();
     },
@@ -115,6 +139,16 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     }
   };
 
+  const aplicarInstantanea = (destino: Instantanea | null): void => {
+    if (destino) {
+      estadoBase.cambiar(destino.edicion);
+      rangoBase.fijar(destino.inicio, destino.fin);
+      proceso.invalidar();
+    }
+  };
+  const deshacerPaso = (): void => aplicarInstantanea(historial.deshacer(instantanea()));
+  const rehacerPaso = (): void => aplicarInstantanea(historial.rehacer(instantanea()));
+
   const recibirArchivos = (aceptados: File[], rechazados: number): void => {
     const archivo: File | undefined = aceptados[0];
     if (archivo) {
@@ -138,7 +172,20 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   };
 
   const alTeclear = useEffectEvent((evento: KeyboardEvent): void => {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey || enCampoDeTexto(evento.target)) {
+    if (enCampoDeTexto(evento.target)) {
+      return;
+    }
+    const tecla: string = evento.key.toLowerCase();
+    if ((evento.ctrlKey || evento.metaKey) && !evento.altKey && !procesando && (tecla === "z" || tecla === "y")) {
+      evento.preventDefault();
+      if (tecla === "y" || evento.shiftKey) {
+        rehacerPaso();
+      } else {
+        deshacerPaso();
+      }
+      return;
+    }
+    if (evento.ctrlKey || evento.metaKey || evento.altKey) {
       return;
     }
     const hayVideo: boolean = proceso.url !== null && grabacion.estado !== "grabando";
@@ -209,6 +256,12 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             exportacion={exportacion}
             proceso={proceso}
             onDeshacer={deshacer}
+            historial={{
+              puedeDeshacer: historial.puedeDeshacer,
+              puedeRehacer: historial.puedeRehacer,
+              deshacer: deshacerPaso,
+              rehacer: rehacerPaso,
+            }}
             onExportar={exportar}
             onDescargar={descargar}
           />

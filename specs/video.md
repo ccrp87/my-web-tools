@@ -39,14 +39,17 @@ cámara. El archivo nunca sale del equipo.
   - Línea de tiempo: el cabezal (línea y rombo rojos) se arrastra o
     salta con clic. Dos asas marcan entrada y salida. El tramo que se
     conserva se resalta en amarillo y lo de fuera se atenúa. Las asas
-    se mueven con ← y → (0,5 s).
+    se mueven con ← y → (0,5 s). La zona amarilla se arrastra para
+    mover el tramo entero sin cambiar su duración (sin salirse del
+    video; el cabezal va a la nueva entrada). Con foco, ← y → la mueven
+    0,5 s. Un clic sin arrastrar mueve el cabezal.
   - Con un tramo marcado, reproducir empieza en la entrada si el
     cabezal está fuera y se detiene exactamente en la salida.
 - Panel derecho:
   - nombre y tecla de la herramienta, seguidos de avisos y errores;
   - «Ajustes» de la herramienta activa;
-  - «Cambios»: lista de los cambios acumulados, cada uno con ✕ para
-    deshacerlo, y la duración final. Sin cambios muestra «se exportará
+  - «Cambios»: botones «Deshacer» y «Rehacer», lista de los cambios
+    acumulados, cada uno con ✕ para quitarlo, y la duración final. Sin cambios muestra «se exportará
     el video tal cual»;
   - «Exportar»: tipo y opciones de salida, nota, progreso de descarga
     de FFmpeg y de la exportación, motivo de bloqueo, botón «Exportar
@@ -108,6 +111,13 @@ En otro caso se muestra «No se pudo exportar el video…».
 - ← / →: fotograma anterior/siguiente.
 - I / O: entrada/salida del tramo en el cabezal.
 - R, S, T, A, L, U: elegir herramienta.
+- Ctrl+Z: deshacer. Ctrl+Y o Ctrl+Mayús+Z: rehacer (no mientras exporta).
+
+## Historial
+- Guarda la edición y el tramo antes de cada cambio del usuario (no
+  las duraciones de clips que se calculan solas).
+- Cambios seguidos del mismo tipo en menos de 0,8 s (arrastrar) son un
+  solo paso. Máximo 100 pasos. Abrir otro video empieza de cero.
 
 ## Casos límite
 - WebM de MediaRecorder con duración `Infinity`: se fuerza un salto al

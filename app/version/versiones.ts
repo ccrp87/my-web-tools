@@ -22,7 +22,7 @@ export const VERSIONES_APPS: Readonly<Record<AppConVersion, string>> = {
   pizarra: "1.1.0",
   transcribir: "1.0.0",
   vacaciones: "1.0.0",
-  video: "1.3.0",
+  video: "1.4.0",
 };
 
 const PATRON_SEMVER: RegExp = /^\d+\.\d+\.\d+$/;

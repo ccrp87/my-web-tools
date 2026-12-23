@@ -3,9 +3,23 @@
 import { useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { formatearTiempoPreciso } from "../lib/archivos";
+import { desplazarTramo } from "../lib/edicion";
+import type { Tramo } from "../lib/edicion";
 import type { Rango } from "./useRango";
 
-type Arrastre = "cabezal" | "inicio" | "fin";
+type Arrastre = "cabezal" | "inicio" | "fin" | "tramo";
+
+/** Al mover el tramo entero: dónde se agarró y cómo estaba el tramo entonces. */
+interface AgarreTramo {
+  clientX: number;
+  segundos: number;
+  tramo: Tramo;
+  /** Pasa a `true` al superar el umbral; si no, soltar equivale a un clic en la pista. */
+  movido: boolean;
+}
+
+/** Píxeles que hay que mover el puntero para que un clic en el tramo se convierta en arrastre. */
+const UMBRAL_ARRASTRE_PX: number = 4;
 
 const PASO_TECLADO_SEGUNDOS: number = 0.5;
 
@@ -28,6 +42,7 @@ const CLASE_ASA: string =
 export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado = false }: LineaTiempoProps): React.JSX.Element {
   const refPista = useRef<HTMLDivElement | null>(null);
   const refArrastre = useRef<Arrastre | null>(null);
+  const refAgarre = useRef<AgarreTramo | null>(null);
 
   const porcentaje = (segundos: number): number => (duracion > 0 ? Math.min(100, Math.max(0, (segundos / duracion) * 100)) : 0);
 
@@ -40,7 +55,17 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
     return Math.min(duracion, Math.max(0, ((clientX - caja.left) / caja.width) * duracion));
   };
 
-  const aplicar = (arrastre: Arrastre, segundos: number): void => {
+  /** Mueve el tramo entero y lleva el cabezal a la nueva entrada para ver dónde empieza. */
+  const moverTramo = (origen: Tramo, nuevoInicio: number): void => {
+    if (!rango) {
+      return;
+    }
+    const destino: Tramo = desplazarTramo(origen, nuevoInicio, duracion);
+    rango.fijar(destino.inicio, destino.fin);
+    onBuscar(destino.inicio);
+  };
+
+  const aplicar = (arrastre: Exclude<Arrastre, "tramo">, segundos: number): void => {
     const acotado: number = Math.min(duracion, Math.max(0, segundos));
     if (arrastre === "cabezal") {
       onBuscar(acotado);
@@ -61,19 +86,52 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
     evento.stopPropagation();
     refPista.current?.setPointerCapture(evento.pointerId);
     refArrastre.current = arrastre;
-    if (arrastre === "cabezal") {
+    if (arrastre === "tramo" && rango) {
+      refAgarre.current = {
+        clientX: evento.clientX,
+        segundos: tiempoEn(evento.clientX),
+        tramo: { inicio: rango.inicio, fin: rango.fin },
+        movido: false,
+      };
+    } else if (arrastre === "cabezal") {
       aplicar("cabezal", tiempoEn(evento.clientX));
     }
   };
 
   const mover = (evento: ReactPointerEvent<HTMLDivElement>): void => {
-    if (refArrastre.current) {
-      aplicar(refArrastre.current, tiempoEn(evento.clientX));
+    const arrastre: Arrastre | null = refArrastre.current;
+    const agarre: AgarreTramo | null = refAgarre.current;
+    if (arrastre === "tramo" && agarre) {
+      if (!agarre.movido && Math.abs(evento.clientX - agarre.clientX) < UMBRAL_ARRASTRE_PX) {
+        return;
+      }
+      agarre.movido = true;
+      moverTramo(agarre.tramo, agarre.tramo.inicio + tiempoEn(evento.clientX) - agarre.segundos);
+    } else if (arrastre && arrastre !== "tramo") {
+      aplicar(arrastre, tiempoEn(evento.clientX));
     }
   };
 
-  const soltar = (): void => {
+  const soltar = (evento: ReactPointerEvent<HTMLDivElement>): void => {
+    const agarre: AgarreTramo | null = refAgarre.current;
+    if (refArrastre.current === "tramo" && agarre && !agarre.movido) {
+      // Un clic sin arrastrar dentro del tramo mueve el cabezal, como en el resto de la pista.
+      onBuscar(tiempoEn(evento.clientX));
+    }
     refArrastre.current = null;
+    refAgarre.current = null;
+  };
+
+  const teclearTramo = (evento: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (deshabilitado || !rango) {
+      return;
+    }
+    const delta: number = evento.key === "ArrowLeft" ? -PASO_TECLADO_SEGUNDOS : evento.key === "ArrowRight" ? PASO_TECLADO_SEGUNDOS : 0;
+    if (delta !== 0) {
+      evento.preventDefault();
+      evento.stopPropagation();
+      moverTramo({ inicio: rango.inicio, fin: rango.fin }, rango.inicio + delta);
+    }
   };
 
   const teclear = (asa: "inicio" | "fin", evento: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -109,6 +167,8 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
 
   const pInicio: number = rango ? porcentaje(rango.inicio) : 0;
   const pFin: number = rango ? porcentaje(rango.fin) : 100;
+  // Un tramo que cubre todo el video no tiene a dónde moverse.
+  const tramoCompleto: boolean = !rango || (rango.fin - rango.inicio >= duracion - 0.05);
   const marcas: number[] = duracion > 0 ? Array.from({ length: 11 }, (_: unknown, indice: number): number => indice * 10) : [];
 
   return (
@@ -127,7 +187,17 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
             <div className="pointer-events-none absolute inset-y-0 left-0 rounded-l-md bg-zinc-900/45" style={{ width: `${pInicio}%` }} />
             <div className="pointer-events-none absolute inset-y-0 right-0 rounded-r-md bg-zinc-900/45" style={{ width: `${100 - pFin}%` }} />
             <div
-              className="pointer-events-none absolute inset-y-0 border-y-2 border-amber-400 bg-amber-300/20"
+              role="group"
+              aria-label={`Tramo ${formatearTiempoPreciso(rango.inicio)} – ${formatearTiempoPreciso(rango.fin)}. Arrástralo o usa ← y → para moverlo entero`}
+              tabIndex={deshabilitado || tramoCompleto ? -1 : 0}
+              title={tramoCompleto ? undefined : "Arrastra para mover el tramo entero sin cambiar su duración"}
+              onPointerDown={
+                tramoCompleto ? undefined : (evento: ReactPointerEvent<HTMLDivElement>): void => empezar("tramo", evento)
+              }
+              onKeyDown={teclearTramo}
+              className={`absolute inset-y-0 border-y-2 border-amber-400 bg-amber-300/20 focus:outline-2 focus:outline-offset-1 focus:outline-indigo-500 ${
+                tramoCompleto ? "pointer-events-none" : "cursor-grab hover:bg-amber-300/35 active:cursor-grabbing"
+              }`}
               style={{ left: `${pInicio}%`, width: `${Math.max(0, pFin - pInicio)}%` }}
             />
             {asa("inicio", rango.inicio, "Entrada del tramo")}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duracionFinal, EDICION_INICIAL, restablecerCambio, resumenCambios, soloTramo, transformacionCss } from "./edicion";
+import { desplazarTramo, duracionFinal, EDICION_INICIAL, restablecerCambio, resumenCambios, soloTramo, transformacionCss } from "./edicion";
 import type { Cambio, ClipUnido, Edicion } from "./edicion";
 
 const clip = (duracion: number | null): ClipUnido => ({ id: 1, archivo: new File([], "c.mp4"), duracion });
@@ -38,5 +38,11 @@ describe("edicion", () => {
 
   it("la transformación CSS voltea en pantalla tras girar", () => {
     expect(transformacionCss({ ...EDICION_INICIAL, rotacion: 90, voltearHorizontal: true })).toBe("scale(-1, 1) rotate(90deg)");
+  });
+
+  it("desplazar el tramo conserva su duración y no se sale del video", () => {
+    expect(desplazarTramo({ inicio: 10, fin: 40 }, 50, 120)).toEqual({ inicio: 50, fin: 80 });
+    expect(desplazarTramo({ inicio: 10, fin: 40 }, -5, 120)).toEqual({ inicio: 0, fin: 30 });
+    expect(desplazarTramo({ inicio: 10, fin: 40 }, 100, 120)).toEqual({ inicio: 90, fin: 120 });
   });
 });

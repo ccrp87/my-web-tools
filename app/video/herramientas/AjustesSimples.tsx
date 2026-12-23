@@ -21,7 +21,7 @@ export function AjustesRecortar({ rango, duracion, leerCabezal }: ContextoHerram
         explicacion="La vista previa reproduce solo la parte resaltada en amarillo; al exportar se descarta el resto."
       />
       <p className="text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
-        También puedes arrastrar las asas amarillas o pulsar I y O con el cabezal en su sitio.
+        Arrastra las asas amarillas para cambiar la entrada o la salida, o arrastra la zona amarilla para mover el tramo entero sin cambiar su duración. También puedes pulsar I y O con el cabezal en su sitio.
       </p>
     </>
   );
