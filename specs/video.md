@@ -90,6 +90,17 @@ velocidad, giro y volteo, y por último la codificación.
 - Videos de más de 200 MB muestran un aviso de memoria.
 - Archivo no admitido: error «Formato no admitido…».
 
+## Proyecto guardado
+- El video abierto, sus clips, la edición, el tramo y la herramienta
+  activa se guardan en IndexedDB del navegador (base `editor-video`).
+  Al recargar la página se recuperan solos.
+- El video y los clips solo se escriben cuando cambian; el resto, 0,4 s
+  después del último ajuste.
+- «Cerrar video» borra el proyecto guardado. Abrir otro video lo reemplaza.
+- Si no se puede guardar (sin espacio o bloqueado), un aviso dice que
+  recargar perderá el trabajo.
+- El historial de deshacer y las opciones de exportación no se guardan.
+
 ## Grabar
 - MediaRecorder sobre `getDisplayMedia` (pantalla, con audio si el
   navegador lo da) o `getUserMedia` (cámara y micrófono).
