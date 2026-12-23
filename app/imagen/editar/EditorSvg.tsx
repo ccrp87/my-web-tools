@@ -1,5 +1,7 @@
 "use client";
 
+import type { GoogleDriveAccount } from "@/app/lib/googleDriveAccount";
+import { useGoogleDriveAccount } from "@/app/lib/useGoogleDriveAccount";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Icono } from "../components/Iconos";
@@ -397,6 +399,24 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     } else {
       setConfirmarCierre(true);
     }
+  };
+
+  const cuentaDrive: GoogleDriveAccount | null = useGoogleDriveAccount();
+  const desconectarDrive = (): void => {
+    if (!cuentaDrive) {
+      return;
+    }
+    const confirmado: boolean = window.confirm(
+      `¿Desconectar Google Drive (${cuentaDrive.email})?
+
+` +
+        "Se retira el permiso de la app en tu cuenta de Google. El dibujo se queda en este navegador, " +
+        "pero deja de guardarse en Drive. Puedes volver a conectarlo cuando quieras.",
+    );
+    if (!confirmado) {
+      return;
+    }
+    void persistencia.desconectarDrive().then((): void => setAviso({ tipo: "info", texto: "Google Drive desconectado." }));
   };
 
   const descargarSvg = (): void => {
@@ -1264,6 +1284,8 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
         onAbrirDrive={(): void => void abrirDeDrive()}
         onGuardarDrive={(): void => void persistencia.guardarEnDrive()}
         onReconectar={(): void => void persistencia.reconectarDrive()}
+        cuentaDrive={cuentaDrive ? cuentaDrive.email : null}
+        onDesconectarDrive={desconectarDrive}
         onDescargar={descargarSvg}
         onCerrar={pedirCierre}
         onDeshacer={documento.deshacer}

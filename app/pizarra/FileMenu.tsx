@@ -14,6 +14,8 @@ export interface FileMenuActions {
   /** Cuenta de Google Drive conectada, o `null` si no hay ninguna. */
   driveAccountEmail: string | null;
   onSwitchDriveAccount: () => void;
+  /** Desconecta la cuenta de Google Drive y retira el permiso. */
+  onDisconnectDriveAccount: () => void;
   onNewBoard: () => void;
   onUploadToGoogleDrive: () => void;
   onImportFromGoogleDrive: () => void;
@@ -107,6 +109,7 @@ export function FileMenu({
   onNewBoard,
   driveAccountEmail,
   onSwitchDriveAccount,
+  onDisconnectDriveAccount,
   onUploadToGoogleDrive,
   onImportFromGoogleDrive,
   onImportJson,
@@ -166,6 +169,17 @@ export function FileMenu({
               >
                 {driveAccountEmail ? "Cambiar cuenta" : "Conectar"}
               </button>
+              {driveAccountEmail && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={run(onDisconnectDriveAccount)}
+                  title="Desconectar la cuenta de Google Drive y retirar el permiso"
+                  className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                >
+                  Desconectar
+                </button>
+              )}
             </div>
             <MenuItem
               icon={<CloudUploadIcon />}

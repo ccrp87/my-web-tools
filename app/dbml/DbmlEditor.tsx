@@ -29,7 +29,11 @@ import {
   updateDbmlFileInDrive,
 } from "@/app/lib/googleDrive";
 import type { DrivePickedFile } from "@/app/lib/googleDrive";
-import { subscribeGoogleDriveAccount, switchGoogleDriveAccount } from "@/app/lib/googleDriveAccount";
+import {
+  disconnectGoogleDriveAccount,
+  subscribeGoogleDriveAccount,
+  switchGoogleDriveAccount,
+} from "@/app/lib/googleDriveAccount";
 import type { GoogleDriveAccount } from "@/app/lib/googleDriveAccount";
 import { useGoogleDriveAccount } from "@/app/lib/useGoogleDriveAccount";
 import type { SavedDiagram } from "./lib/library";
@@ -495,6 +499,23 @@ export function DbmlEditor(): React.JSX.Element {
     }
   }, [driveAccount, openDriveFile]);
 
+  const handleDisconnectDriveAccount = useCallback(async (): Promise<void> => {
+    if (
+      !driveAccount ||
+      !window.confirm(
+        `¿Desconectar Google Drive (${driveAccount.email})?
+
+` +
+          "Se retira el permiso de esta app en tu cuenta. " +
+          (openDriveFile ? `"${openDriveFile.name}" se desvinculará. ` : "") +
+          "Los diagramas de \"Mis diagramas\" son locales y se mantienen.",
+      )
+    ) {
+      return;
+    }
+    await disconnectGoogleDriveAccount();
+  }, [driveAccount, openDriveFile]);
+
   const handleToggleAutoSync = useCallback((): void => {
     setIsAutoSyncEnabled((current) => !current);
   }, []);
@@ -862,6 +883,7 @@ export function DbmlEditor(): React.JSX.Element {
         onDisconnectDriveFile={handleDisconnectDriveFile}
         driveAccountEmail={driveAccount ? driveAccount.email : null}
         onSwitchDriveAccount={() => void handleSwitchDriveAccount()}
+        onDisconnectDriveAccount={() => void handleDisconnectDriveAccount()}
         isAutoSyncEnabled={isAutoSyncEnabled}
         onToggleAutoSync={handleToggleAutoSync}
         autoSyncState={autoSyncState}
