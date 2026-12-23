@@ -42,12 +42,13 @@ export const HERRAMIENTAS_IMAGEN: readonly HerramientaImagen[] = [
     usaIa: false,
   },
   {
-    id: "editar-svg",
-    nombre: "Editar SVG",
-    descripcion: "Mueve, dibuja y edita nodos y colores; limpia el código y exporta a PNG, WEBP o JPG.",
+    id: "editar",
+    nombre: "Editar imagen",
+    descripcion:
+      "Editor completo de imágenes y vectores: fotos y SVG, pluma, lápiz, formas, texto, capas, efectos y máscaras; exporta a SVG, PNG, WEBP o JPG.",
     icono: "editarSvg",
-    categorias: ["editar", "convertir"],
-    ruta: "/imagen/editar-svg",
+    categorias: ["editar", "crear", "convertir"],
+    ruta: "/imagen/editar",
     usaIa: false,
   },
   {

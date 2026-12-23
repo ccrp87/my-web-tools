@@ -8,7 +8,9 @@ import {
   leerDominiosBase,
   resolverRedireccionDesdePortada,
   resolverRutaPorSubdominio,
+  rutaVisibleEnHost,
 } from "./app/lib/subdominios";
+import { rutaRenombrada } from "./app/lib/rutasRenombradas";
 
 /** Rutas de MásBarato que exigen sesión (equivale al antiguo matcher). */
 function requiereSesionMasBarato(pathname: string): boolean {
@@ -48,6 +50,14 @@ export function proxy(request: NextRequest): NextResponse {
 
   const rutaReescrita: string | null = resolverRutaPorSubdominio(host, request.nextUrl.pathname, dominiosBase);
   const rutaEfectiva: string = rutaReescrita ?? request.nextUrl.pathname;
+
+  // Rutas que cambiaron de nombre: redirección permanente conservando el subdominio.
+  const rutaNueva: string | null = rutaRenombrada(rutaEfectiva);
+  if (rutaNueva) {
+    const destino: URL = new URL(`${request.nextUrl.protocol}//${host}${rutaVisibleEnHost(host, rutaNueva, dominiosBase)}`);
+    destino.search = request.nextUrl.search;
+    return NextResponse.redirect(destino, 308);
+  }
 
   if (requiereSesionMasBarato(rutaEfectiva) && !tieneSesionMasBarato(request)) {
     if (rutaEfectiva.startsWith("/api/masbarato")) {

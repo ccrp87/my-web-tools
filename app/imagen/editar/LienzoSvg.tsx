@@ -48,6 +48,8 @@ import { leerMesas } from "../lib/svgMesas";
 import type { Mesa } from "../lib/svgMesas";
 import type { Comando, NodoPluma, NodoVisible, RefNodo } from "../lib/svgTrazado";
 import type { EstiloCopiado, EstiloSeleccion, Herramienta } from "./tipos";
+import { HERRAMIENTAS } from "./BarraHerramientas";
+import { cursorDeHerramienta } from "./cursores";
 
 /** Margen entre el dibujo y el borde del lienzo al ajustar (px). */
 const MARGEN_LIENZO: number = 48;
@@ -76,7 +78,7 @@ const ALCANCE_GUIA: number = 4000;
 const DECIMALES_MEDIDAS: number = 100;
 
 /** Estilos dentro del shadow DOM: aíslan el SVG de la página (y la página del SVG). */
-const CSS_SOMBRA: string = ":host{all:initial;display:block}svg{display:block;user-select:none;-webkit-user-select:none}";
+const CSS_SOMBRA: string = ":host{all:initial;display:block;cursor:inherit}svg{display:block;user-select:none;-webkit-user-select:none}";
 
 const FONDO_CUADROS: React.CSSProperties = {
   backgroundImage: "repeating-conic-gradient(#e4e4e7 0% 25%, #ffffff 0% 50%)",
@@ -397,19 +399,11 @@ function cursorDeManija(manija: Manija): string {
   return manija.x === manija.y ? "nwse-resize" : "nesw-resize";
 }
 
-const CURSOR_HERRAMIENTA: Readonly<Record<Herramienta, string>> = {
-  seleccionar: "default",
-  nodos: "default",
-  rectangulo: "crosshair",
-  elipse: "crosshair",
-  poligono: "crosshair",
-  estrella: "crosshair",
-  linea: "crosshair",
-  texto: "text",
-  pluma: "crosshair",
-  lapiz: "crosshair",
-  cuentagotas: "copy",
-};
+/** Nombre de la herramienta sin la ayuda entre paréntesis: «Pluma (clic: …)» → «Pluma». */
+function nombreCorto(nombre: string): string {
+  const parentesis: number = nombre.indexOf(" (");
+  return parentesis >= 0 ? nombre.slice(0, parentesis) : nombre;
+}
 
 function BotonBarra({
   etiqueta,
@@ -468,6 +462,8 @@ export function LienzoSvg({
   const contenidoRef = useRef<HTMLDivElement>(null);
   const anfitrionRef = useRef<HTMLDivElement>(null);
   const coordenadasRef = useRef<HTMLSpanElement>(null);
+  const herramientaActiva: (typeof HERRAMIENTAS)[number] =
+    HERRAMIENTAS.find((definicion: (typeof HERRAMIENTAS)[number]) => definicion.id === herramienta) ?? HERRAMIENTAS[0];
   const raizRef = useRef<Element | null>(null);
   const operacionRef = useRef<Operacion | null>(null);
   const plumaRef = useRef<EstadoPluma>({ nodos: [], cursor: null, temporal: null });
@@ -1470,7 +1466,7 @@ export function LienzoSvg({
         onDoubleClick={alDobleClic}
         onContextMenu={alMenuContextual}
         className="lienzo-fondo min-h-0 flex-1 touch-none select-none overflow-auto"
-        style={{ cursor: CURSOR_HERRAMIENTA[herramienta] }}
+        style={{ cursor: cursorDeHerramienta(herramienta) }}
       >
         <div
           className="flex items-center justify-center"
@@ -1657,6 +1653,13 @@ export function LienzoSvg({
         </div>
       </div>
       <div className="flex h-8 shrink-0 items-center gap-1 border-t border-black/[.08] bg-background px-2 text-[11px] text-zinc-600 dark:border-white/[.1] dark:text-zinc-400">
+        <span className="flex items-center gap-1 pr-2 font-medium text-zinc-800 dark:text-zinc-200" title="Herramienta activa">
+          <Icono nombre={herramientaActiva.icono} tamano={13} />
+          {nombreCorto(herramientaActiva.nombre)}
+          <kbd className="rounded border border-black/[.1] px-1 font-mono text-[10px] text-zinc-500 dark:border-white/[.15] dark:text-zinc-400">
+            {herramientaActiva.tecla}
+          </kbd>
+        </span>
         <span ref={coordenadasRef} className="w-28 tabular-nums" />
         <span className="hidden sm:inline">
           {seleccion.length > 1 ? `${seleccion.length} seleccionados` : ""}

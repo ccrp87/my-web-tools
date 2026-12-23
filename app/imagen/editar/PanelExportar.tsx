@@ -43,7 +43,8 @@ interface PanelExportarProps {
   tamanosMesas: readonly Tamano[];
   haySeleccion: boolean;
   exportando: boolean;
-  onExportar: (formato: FormatoExportacion, escala: number, area: AreaExportacion) => void;
+  /** `nativo`: SVG sin datos del editor (solo con formato SVG). */
+  onExportar: (formato: FormatoExportacion, escala: number, area: AreaExportacion, nativo: boolean) => void;
 }
 
 function leerArea(valor: string, mesas: number, haySeleccion: boolean): AreaExportacion {
@@ -69,6 +70,7 @@ export function PanelExportar({
   const [formato, setFormato] = useState<FormatoExportacion>("svg");
   const [escala, setEscala] = useState<IdEscala>("1");
   const [valorArea, setValorArea] = useState<string>(AREA_DIBUJO);
+  const [nativo, setNativo] = useState<boolean>(false);
   const area: AreaExportacion = leerArea(valorArea, mesas.length, haySeleccion);
   const raster: boolean = formato !== "svg";
   const base: Tamano = area.tipo === "mesa" ? (tamanosMesas[area.indice] ?? tamano) : tamano;
@@ -96,6 +98,23 @@ export function PanelExportar({
         </label>
       )}
       <GrupoSegmentado etiqueta="Formato" opciones={FORMATOS} valor={formato} onCambio={setFormato} columnas={4} />
+      {!raster && (
+        <label
+          className="flex items-start gap-2 text-[12px] text-zinc-700 dark:text-zinc-300"
+          title="Sin datos del editor (objetos, mesas, nombres de capa) y con cada símbolo convertido en copia normal: para usarlo en otros programas o en la web."
+        >
+          <input
+            type="checkbox"
+            checked={nativo}
+            onChange={(evento): void => setNativo(evento.target.checked)}
+            className="mt-0.5 accent-indigo-600"
+          />
+          <span>
+            SVG nativo
+            <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">Sin datos del editor; no se puede volver a editar igual.</span>
+          </span>
+        </label>
+      )}
       {raster && (
         <div className="flex flex-col gap-2">
           <span className="text-[13px] text-zinc-600 dark:text-zinc-400">
@@ -111,7 +130,7 @@ export function PanelExportar({
       <button
         type="button"
         disabled={exportando}
-        onClick={(): void => onExportar(formato, raster ? Number(escala) : 1, area)}
+        onClick={(): void => onExportar(formato, raster ? Number(escala) : 1, area, !raster && nativo)}
         className="flex h-8 items-center justify-center gap-2 rounded-md bg-foreground text-[12px] font-semibold text-background transition-colors hover:bg-[#383838] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#ccc]"
       >
         <Icono nombre="descargar" tamano={18} />

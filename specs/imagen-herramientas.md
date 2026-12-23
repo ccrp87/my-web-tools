@@ -11,7 +11,7 @@ navegador (las imágenes no se suben a ningún servidor).
 - /imagen/quitar-fondo → quitar fondo (ver specs/imagen.md).
 - /imagen/redimensionar, /imagen/convertir, /imagen/marca-agua → lote.
 - /imagen/meme, /imagen/pixelar, /imagen/ampliar → una imagen a la vez.
-- /imagen/editar-svg → editor de SVG.
+- /imagen/editar → editor de imágenes y vectores (antes /imagen/editar-svg).
 - Con subdominio: imagen.<dominio>/<herramienta> se reescribe a /imagen/<herramienta>.
 
 ## Portal (/imagen)
@@ -117,7 +117,30 @@ en ZIP. Cambiar un ajuste descarta los resultados anteriores.
 4. Comparación antes/después, botón Cancelar. Descarga PNG con sufijo
    "_x2"/"_x4". Se pierde la transparencia (el modelo trabaja en RGB).
 
-## Editar SVG (/imagen/editar-svg)
+## Editar imagen (/imagen/editar)
+Antes «Editar SVG» en /imagen/editar-svg: la ruta antigua (también con
+subdominio) redirige con 308 a la nueva y la sesión guardada y la última
+carpeta de Drive se migran a las claves `imagen:editar:*`. Plan de
+ampliación hacia una alternativa a Illustrator en specs/editar.md.
+
+- Abre SVG o cualquier imagen (PNG, JPG, WEBP, GIF, BMP, AVIF, HEIC): la
+  imagen se convierte en un documento SVG de su tamaño (reducida si pasa de
+  2048 px) con ella dentro como `<image>`, y se nombra `<archivo>.svg`.
+- Exportar › SVG con la casilla «SVG nativo» descarga `<nombre>_editado_nativo.svg`
+  (también por mesa, selección o ZIP): sin atributos ni elementos `mwt:*`, sin
+  el `<metadata>` de mesas, sin `data-alias` ni `data-bloqueado`, y cada `<use>`
+  interno sustituido por un `<g>` con su transformación (`transform` del use y
+  luego `translate(x y)`) y una copia de lo referenciado (un `<symbol>` con
+  `viewBox` pasa a `<svg>` anidado); los `<symbol>` se quitan. Después se aplica
+  la limpieza sin redondear ni compactar.
+- Objetos editables (base para pinceles, texto en trayecto, ajustes…):
+  `<g mwt:tipo="…" mwt:datos="{json}">` con los hijos ya expandidos; cada tipo
+  se registra en `REGISTRO_OBJETOS` (`leer`, `expandir`). Un tipo no registrado
+  o con datos inválidos se trata como grupo normal.
+- Cada herramienta tiene su propio cursor (flecha negra, flecha blanca,
+  pluma, lápiz, cruz con la figura, I de texto, cuentagotas) y la barra de
+  estado muestra la herramienta activa con su atajo.
+
 Editor de SVG en el navegador. El texto del SVG es la única fuente de verdad:
 cada acción del lienzo o de los paneles lo reescribe y queda en el historial.
 Ocupa toda la pantalla, sin migas ni encabezado, con disposición de app de

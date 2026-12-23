@@ -5,7 +5,14 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Icono } from "../components/Iconos";
 import { ZonaArchivos } from "../components/ZonaArchivos";
-import { esSvg, TIPO_SVG } from "../lib/svg";
+import { esSvg } from "../lib/svg";
+import {
+  abrirImagenComoDocumento,
+  ACEPTA_DOCUMENTO,
+  DESCRIPCION_FORMATOS_DOCUMENTO,
+  esDocumentoAbrible,
+  nombreDocumentoDeImagen,
+} from "../lib/svgAbrirImagen";
 import { SVG_EN_BLANCO } from "../lib/svgEditor";
 import { crearSvgVacio } from "../lib/svgSesion";
 
@@ -98,22 +105,33 @@ export function DialogoInicio({
     (aceptados: File[], rechazados: number): void => {
       const archivo: File | undefined = aceptados[0];
       if (!archivo) {
-        setAviso(rechazados > 0 ? "Solo se pueden abrir archivos SVG." : null);
+        setAviso(rechazados > 0 ? `Solo se pueden abrir archivos ${DESCRIPCION_FORMATOS_DOCUMENTO}.` : null);
         return;
       }
-      void archivo.text().then((texto: string) => onAbrir(texto, archivo.name));
+      setAviso(null);
+      if (esSvg(archivo)) {
+        void archivo.text().then((texto: string) => onAbrir(texto, archivo.name));
+        return;
+      }
+      abrirImagenComoDocumento(archivo)
+        .then((texto: string) => onAbrir(texto, nombreDocumentoDeImagen(archivo.name)))
+        .catch((error: unknown) => {
+          console.error("[imagen/editar] no se pudo abrir la imagen", error);
+          setAviso("No se pudo leer la imagen. Prueba con otro archivo o conviértela a PNG o JPG.");
+        });
     },
     [onAbrir],
   );
 
   return (
-    <Modal etiqueta="Editar SVG" onCerrar={onCancelar} ancho="max-w-2xl">
+    <Modal etiqueta="Editar imagen" onCerrar={onCancelar} ancho="max-w-2xl">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-bold tracking-tight text-black dark:text-zinc-50">Editar SVG</h1>
+          <h1 className="text-xl font-bold tracking-tight text-black dark:text-zinc-50">Editar imagen</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Mueve, gira y escala elementos, dibuja formas y trazados, edita nodos y colores, y descárgalo como SVG o
-            como imagen. Lo que editas se guarda en este navegador y, si quieres, en tu Google Drive.
+            Editor de vectores e imágenes: abre un SVG o una foto, dibuja con pluma y lápiz, combina formas, añade
+            texto, efectos y máscaras, y descárgalo como SVG, PNG, WEBP o JPG. Lo que editas se guarda en este
+            navegador y, si quieres, en tu Google Drive.
           </p>
         </div>
         {onCancelar ? (
@@ -169,10 +187,10 @@ export function DialogoInicio({
 
       <ZonaArchivos
         onArchivos={alRecibir}
-        titulo="Arrastra tu SVG aquí o haz clic para elegirlo"
-        accept={`${TIPO_SVG},.svg`}
-        esAceptado={esSvg}
-        descripcionFormatos="SVG"
+        titulo="Arrastra un SVG o una imagen aquí o haz clic para elegirlo"
+        accept={ACEPTA_DOCUMENTO}
+        esAceptado={esDocumentoAbrible}
+        descripcionFormatos={DESCRIPCION_FORMATOS_DOCUMENTO}
         multiple={false}
       />
       {aviso && (
