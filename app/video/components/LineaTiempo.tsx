@@ -136,9 +136,15 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
         )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-y-1.5 z-20 w-0.5 -translate-x-1/2 bg-red-500 before:absolute before:-top-1 before:left-1/2 before:h-2.5 before:w-2.5 before:-translate-x-1/2 before:rotate-45 before:rounded-[2px] before:bg-red-500"
+          title="Arrastra para mover el cabezal"
+          onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezar("cabezal", evento)}
+          // Zona de agarre de 16 px (incluye el rombo superior); la línea roja va centrada dentro.
+          className="absolute -inset-y-2.5 z-20 w-4 -translate-x-1/2 cursor-ew-resize touch-none"
           style={{ left: `${porcentaje(tiempo)}%` }}
-        />
+        >
+          <span className="pointer-events-none absolute inset-y-1 left-1/2 w-0.5 -translate-x-1/2 bg-red-500" />
+          <span className="pointer-events-none absolute top-0 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 rounded-[2px] bg-red-500 shadow" />
+        </div>
       </div>
       <div className="relative mx-1.5 h-3.5 text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
         {marcas.map((marca: number) => (

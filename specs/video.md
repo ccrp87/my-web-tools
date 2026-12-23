@@ -1,24 +1,26 @@
 # Spec: Editor de video
 
 ## Objetivo
-Herramienta única para editar los propios videos en el navegador:
-recortar, comprimir, convertir a GIF, capturar fotogramas, extraer el
-audio, cambiar el formato, cambiar la velocidad, girar y voltear, unir
-clips, añadir subtítulos y grabar la pantalla o la cámara. El archivo
-nunca sale del equipo.
+Herramienta única para editar los propios videos en el navegador. Las
+herramientas (recortar, velocidad, girar y voltear, audio, subtítulos y
+unir clips) suman cambios a una sola edición. La vista previa muestra
+esos cambios en vivo, y un único botón «Exportar» genera el archivo final
+en un solo paso de FFmpeg. El formato y la calidad se eligen al final:
+video, GIF, audio o imagen. También se puede grabar la pantalla o la
+cámara. El archivo nunca sale del equipo.
 
 ## Ruta
-/video (en el subdominio `video.` se sirve en `/`). Sin subrutas: todas
-las operaciones viven en el mismo editor.
+/video (en el subdominio `video.` se sirve en `/`). Sin subrutas.
 
 ## Interfaz (misma distribución que /imagen/editar-svg)
 - Pantalla completa (`data-app-diseno`, `lg:h-dvh`).
 - Barra superior: volver a la portada (se oculta en el subdominio de
   video), menú «Archivo» (Abrir video…, Grabar pantalla…, Grabar
-  cámara…, Descargar resultado, Cerrar video), nombre del archivo, detalle «ancho × alto · duración ·
-  tamaño» y selector de tema compacto.
-- Barra vertical de operaciones a la izquierda (horizontal en móvil),
-  con la operación activa en índigo.
+  cámara…, Descargar resultado, Cerrar video), nombre del archivo,
+  detalle «ancho × alto · duración · tamaño» y selector de tema compacto.
+- Barra vertical de herramientas a la izquierda (horizontal en móvil).
+  La herramienta activa va en índigo. Un punto marca las herramientas
+  cuyo cambio está activo.
 - Centro sobre `lienzo-fondo`:
   - Sin video: zona para arrastrar, elegir o pegar (Ctrl+V) un video
     (MP4, MOV, WEBM, AVI o MKV), y botones «Pantalla» y «Cámara» para
@@ -27,52 +29,63 @@ las operaciones viven en el mismo editor.
     transcurrido y botón «Detener». Al detener, la grabación se abre
     como video `grabacion_AAAA-MM-DD_HH-MM-SS.webm`.
   - Con video: vista previa sin controles nativos (clic = play/pausa)
-    y barra de transporte: fotograma anterior/siguiente, play/pausa,
-    «tiempo / duración».
-  - Línea de tiempo: cabezal siempre visible; clic o arrastre para
-    saltar. Si la operación usa tramo, aparecen dos asas (entrada y
-    salida), el tramo que se conserva se resalta en amarillo, se atenúa
-    lo que queda fuera y hay botones «Entrada (I)», «Salida (O)» y «Ver
-    tramo». Las asas se mueven con ← y → (0,5 s).
-- Panel derecho: nombre de la operación, avisos y errores, sección
-  «Ajustes» y sección «Exportar» (progreso de descarga de FFmpeg,
-  progreso de la operación, motivo de bloqueo, botón principal, vista
-  previa del resultado, tamaños «original → resultado» y botón de
-  descarga).
+    con la edición en vivo:
+    - giro y volteo (CSS; a 90°/270° se encoge para caber);
+    - velocidad (`playbackRate`);
+    - audio quitado (silencio) y volumen (como máximo 100 % en la vista previa);
+    - subtítulos superpuestos.
+  - Barra de transporte: fotograma anterior/siguiente, play/pausa,
+    «tiempo / duración», «Entrada (I)», «Salida (O)» y el tramo marcado.
+  - Línea de tiempo: el cabezal (línea y rombo rojos) se arrastra o
+    salta con clic. Dos asas marcan entrada y salida. El tramo que se
+    conserva se resalta en amarillo y lo de fuera se atenúa. Las asas
+    se mueven con ← y → (0,5 s).
+  - Con un tramo marcado, reproducir empieza en la entrada si el
+    cabezal está fuera y se detiene exactamente en la salida.
+- Panel derecho:
+  - nombre y tecla de la herramienta, seguidos de avisos y errores;
+  - «Ajustes» de la herramienta activa;
+  - «Cambios»: lista de los cambios acumulados, cada uno con ✕ para
+    deshacerlo, y la duración final. Sin cambios muestra «se exportará
+    el video tal cual»;
+  - «Exportar»: tipo y opciones de salida, nota, progreso de descarga
+    de FFmpeg y de la exportación, motivo de bloqueo, botón «Exportar
+    <FORMATO>», vista previa del resultado, tamaños «original →
+    resultado» y botón de descarga.
 
-## Tramo en el panel (Recortar y A GIF)
-- Campos «Inicio» y «Fin» editables (`m:ss.d` o segundos, con punto o
-  coma; se aplican con Enter o al salir; Escape descarta) y botón
-  «Cabezal» junto a cada uno (= I / O).
-- Debajo: «Duración: X de Y» y qué se hace con la parte resaltada.
-- «Volver al video entero» cuando el tramo no cubre todo el video.
-- Recortar se bloquea mientras el tramo sea el video entero, con el
-  motivo: cómo marcar entrada y salida.
-- Cambiar el tramo, desde donde sea, descarta el resultado anterior.
+## Herramientas (cada una suma un cambio)
+| Tecla | Herramienta | Ajustes | Cambio |
+|---|---|---|---|
+| R | Recortar | Campos «Inicio» y «Fin» (`m:ss.d` o segundos; Enter o salir aplica, Escape descarta), botón «Cabezal» en cada uno, «Volver al video entero» | Tramo (si no cubre todo el video) |
+| S | Velocidad | 0,25× a 4× incluido 1×; muestra la duración final. El audio usa atempo, sin cambiar el tono | Velocidad |
+| T | Girar y voltear | Giro 0/90/180/270° horario; volteo horizontal y vertical (después del giro) | Giro |
+| A | Audio | Mantener o quitar; volumen 25/50/100/150/200 % | Sin audio / Volumen |
+| L | Subtítulos | Archivo SRT o VTT (se rechaza otro tipo o uno sin tiempos válidos); idioma español/inglés/portugués/francés | Subtítulos |
+| U | Unir clips | Lista de clips tras el video abierto: añadir, subir, bajar, quitar, con su duración. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps, y recibe la misma velocidad, giro y audio | Clips |
+
+Al cambiar de herramienta no se pierde nada. Cualquier cambio de la
+edición, del tramo o de las opciones de exportación descarta el
+resultado anterior.
+
+## Exportar (un solo comando de FFmpeg)
+El orden es: tramo (`-ss`/`-t` de entrada), luego unión de clips,
+velocidad, giro y volteo, y por último la codificación.
+
+| Tipo | Opciones | Salida |
+|---|---|---|
+| Video | Formato MP4/WEBM/MOV/MKV/AVI; calidad Alta/Media/Ligera; resolución máxima original/1080/720/480 (nunca amplía) | `_editado.<ext>`. H.264+AAC (MP4/MOV/MKV), VP8+Vorbis (WEBM), MPEG-4+MP3 (AVI). Subtítulos como pista seleccionable (mov_text, webvtt o srt), ajustados al tramo y la velocidad; AVI los omite con aviso |
+| Corte rápido | Interruptor que solo aparece si el único cambio es el tramo: `-c copy`, corta en fotogramas clave | Extensión original |
+| GIF | 10/15/24 fps; ancho 320/480/640/original; paleta optimizada; máx. 30 s de duración final | `_editado.gif` en bucle, sin audio ni subtítulos |
+| Audio | MP3/WAV/M4A/OGG; bitrate 128–320 kbps salvo WAV. Bloqueado si se quitó el audio | `_audio.<ext>` |
+| Imagen | PNG o JPG del fotograma del cabezal con giro y volteo, sin FFmpeg | `_fotograma_12.3s.png` |
 
 ## Base común
 - FFmpeg.wasm (@ffmpeg/ffmpeg, núcleo monohilo: no requiere COOP/COEP)
   se carga una sola vez y se precarga al abrir un video.
-- Al cambiar de operación o de ajuste se descarta el resultado anterior.
-- Mientras procesa se bloquean los ajustes, la barra de operaciones y
+- Mientras exporta se bloquean los ajustes, la barra de herramientas y
   el menú «Archivo».
 - Videos de más de 200 MB muestran un aviso de memoria.
 - Archivo no admitido: error «Formato no admitido…».
-- Nombre de salida: `<nombre>_<sufijo>.<extensión>`.
-
-## Operaciones
-| Tecla | Operación | Ajustes | Salida |
-|---|---|---|---|
-| R | Recortar | Tramo; precisión Exacto (recodifica H.264/AAC) o Rápido (`-c copy`, corta en fotogramas clave) | MP4 (exacto) o la extensión original (rápido) |
-| C | Comprimir | Calidad alta/media/baja (CRF 23/28/33), resolución original/1080/720/480 (nunca amplía), audio mantener/quitar | MP4 H.264 |
-| G | A GIF | Tramo (máx. 30 s), 10/15/24 fps, ancho 320/480/640/original; paleta optimizada | GIF en bucle |
-| F | Fotograma | PNG o JPG; captura el fotograma del cabezal a resolución original (sin FFmpeg) | PNG/JPG `_fotograma_12.3s` |
-| A | Extraer audio | Formato mp3/wav/m4a/ogg; bitrate 128–320 kbps salvo WAV | Audio |
-| V | Convertir | Formato MP4/WEBM/MOV/AVI | Video |
-| S | Velocidad | 0,25×/0,5×/0,75×/1,5×/2×/4× (muestra la duración final); audio mantener (atempo, sin cambiar el tono) o quitar | MP4 `_2x` |
-| T | Girar y voltear | Giro 0/90/180/270° horario; volteo horizontal y vertical (después del giro). Sin cambios: bloqueado | MP4 `_girado` |
-| U | Unir clips | Lista de clips que van tras el video abierto: añadir, subir, bajar, quitar. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps; audio mantener o quitar. Sin clips: bloqueado | MP4 `_unido` |
-| L | Subtítulos | Archivo SRT/VTT/ASS como pista seleccionable (no quemada); contenedor MKV (copia sin recodificar) o MP4 (H.264 + `mov_text`); idioma español/inglés/portugués/francés | MKV/MP4 `_subtitulado` |
 
 ## Grabar
 - MediaRecorder sobre `getDisplayMedia` (pantalla, con audio si el
@@ -88,26 +101,27 @@ El registro de FFmpeg se analiza para dar un motivo concreto:
 - Códec AV1: el motor no lo lee.
 - Falta la pista de audio: elegir «Quitar» en Audio.
 - Memoria agotada: usar un video más corto o de menor resolución.
-En otro caso se muestra el mensaje genérico de la operación.
+En otro caso se muestra «No se pudo exportar el video…».
 
 ## Atajos (fuera de campos de texto)
 - Espacio: reproducir/pausar.
 - ← / →: fotograma anterior/siguiente.
-- I / O: entrada/salida del tramo en el cabezal (operaciones con tramo).
-- R, C, G, F, A, V, S, T, U, L: elegir operación.
+- I / O: entrada/salida del tramo en el cabezal.
+- R, S, T, A, L, U: elegir herramienta.
 
 ## Casos límite
 - WebM de MediaRecorder con duración `Infinity`: se fuerza un salto al
   final para conocer la duración real.
-- Tramo vacío o invertido: el botón se bloquea con el motivo.
-- GIF con tramo de más de 30 s: bloqueado con el motivo.
-- Fotograma antes de cargar el video: error.
-- Video sin pista de audio al extraer audio: error explicativo.
+- Tramo vacío o invertido: exportar se bloquea con el motivo.
+- GIF de más de 30 s de duración final: bloqueado con el motivo.
+- Imagen antes de cargar el video: error.
+- Video sin pista de audio al exportar audio: error explicativo.
 
 ## Criterios de aceptación
-- Las diez operaciones generan un archivo descargable y su vista previa.
-- Una grabación de pantalla o cámara se abre como video y se puede
-  procesar con cualquier operación.
+- Una edición combinada (p. ej. tramo + 2× + 90° + subtítulos) se
+  exporta en un paso y coincide con la vista previa.
+- Cada tipo de salida genera un archivo descargable y su vista previa.
+- Una grabación de pantalla o cámara se abre como video y se puede editar.
 - Ninguna petición sube el video a un servidor.
 - La interfaz se usa en móvil (columnas apiladas) y en escritorio.
 - `tsc`, `eslint` y las pruebas de `app/video/lib` pasan.

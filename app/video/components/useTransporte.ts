@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject, SyntheticEvent } from "react";
 import { PASO_FOTOGRAMA_SEGUNDOS } from "../lib/fotograma";
 
@@ -17,6 +17,15 @@ export interface EventosVideo {
   onPause: () => void;
 }
 
+/** Parte del video a la que se limita la reproducción. */
+export interface LimiteReproduccion {
+  inicio: number;
+  fin: number;
+}
+
+/** Margen para considerar que el cabezal ya llegó a la salida del tramo. */
+const MARGEN_FIN_SEGUNDOS: number = 0.05;
+
 export interface Transporte {
   tiempo: number;
   reproduciendo: boolean;
@@ -32,12 +41,48 @@ export interface Transporte {
   leerTiempo: () => number;
 }
 
-/** Controles de reproducción de la vista previa: cabezal, play/pausa y fotograma a fotograma. */
-export function useTransporte(videoRef: RefObject<HTMLVideoElement | null>, fijarDuracion: (segundos: number) => void): Transporte {
+/**
+ * Controles de reproducción de la vista previa: cabezal, play/pausa y fotograma
+ * a fotograma. Con `limite`, reproducir empieza en la entrada si el cabezal
+ * está fuera del tramo y se detiene justo en la salida.
+ */
+export function useTransporte(
+  videoRef: RefObject<HTMLVideoElement | null>,
+  fijarDuracion: (segundos: number) => void,
+  limite: LimiteReproduccion | null,
+): Transporte {
   const [tiempo, setTiempo] = useState<number>(0);
   const [reproduciendo, setReproduciendo] = useState<boolean>(false);
   const [dimensiones, setDimensiones] = useState<Dimensiones | null>(null);
   const refFinTramo = useRef<number | null>(null);
+  const refLimite = useRef<LimiteReproduccion | null>(limite);
+
+  useEffect(() => {
+    refLimite.current = limite;
+  }, [limite]);
+
+  // timeupdate llega ~4 veces por segundo: se vigila la salida en cada cuadro para no pasarse.
+  useEffect(() => {
+    const video: HTMLVideoElement | null = videoRef.current;
+    if (!reproduciendo || !video) {
+      return;
+    }
+    let cuadro: number = 0;
+    const vigilar = (): void => {
+      const fin: number | null = refFinTramo.current ?? refLimite.current?.fin ?? null;
+      if (fin !== null && video.currentTime >= fin) {
+        refFinTramo.current = null;
+        video.pause();
+        video.currentTime = fin;
+        setTiempo(fin);
+        return;
+      }
+      setTiempo(video.currentTime);
+      cuadro = requestAnimationFrame(vigilar);
+    };
+    cuadro = requestAnimationFrame(vigilar);
+    return (): void => cancelAnimationFrame(cuadro);
+  }, [reproduciendo, videoRef]);
 
   const onLoadedMetadata = useCallback(
     (evento: SyntheticEvent<HTMLVideoElement>): void => {
@@ -83,6 +128,10 @@ export function useTransporte(videoRef: RefObject<HTMLVideoElement | null>, fija
     }
     refFinTramo.current = null;
     if (video.paused) {
+      const tramo: LimiteReproduccion | null = refLimite.current;
+      if (tramo && (video.currentTime < tramo.inicio || video.currentTime >= tramo.fin - MARGEN_FIN_SEGUNDOS)) {
+        video.currentTime = tramo.inicio;
+      }
       void video.play();
     } else {
       video.pause();

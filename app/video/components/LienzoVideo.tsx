@@ -1,30 +1,50 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { ZonaArchivos } from "../../imagen/components/ZonaArchivos";
+import { transformacionCss } from "../lib/edicion";
+import type { Edicion } from "../lib/edicion";
+import type { Cue } from "../lib/subtitulos";
 import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
 import { CLASE_BOTON, CLASE_BOTON_ICONO } from "./Controles";
 import { IconoVideo } from "./IconoVideo";
 import { LineaTiempo } from "./LineaTiempo";
 import { VistaGrabacion } from "./VistaGrabacion";
-import type { RefObject } from "react";
 import type { FuenteGrabacion, Grabacion } from "./useGrabacion";
 import type { ProcesoVideo } from "./useProcesoVideo";
 import type { Rango } from "./useRango";
-import type { Transporte } from "./useTransporte";
+import type { Dimensiones, Transporte } from "./useTransporte";
 
 interface LienzoVideoProps {
   proceso: ProcesoVideo;
   videoRef: RefObject<HTMLVideoElement | null>;
   transporte: Transporte;
-  /** Tramo editable de la operación activa, o `null` si no usa tramo. */
-  rango: Rango | null;
+  rango: Rango;
+  /** Edición acumulada que la vista previa muestra en vivo. */
+  edicion: Edicion;
   onArchivos: (aceptados: File[], rechazados: number) => void;
   grabacion: Grabacion;
 }
 
 /** Zona central: vista previa del video sobre el fondo del lienzo y la barra de transporte con la línea de tiempo. */
-export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos, grabacion }: LienzoVideoProps): React.JSX.Element {
+export function LienzoVideo({ proceso, videoRef, transporte, rango, edicion, onArchivos, grabacion }: LienzoVideoProps): React.JSX.Element {
   const ocupado: boolean = proceso.estado === "procesando";
+  const marcoRef = useRef<HTMLDivElement | null>(null);
+  const marco: Dimensiones | null = useTamanoElemento(marcoRef, proceso.url);
+  const { velocidad, conAudio, volumen } = edicion;
+
+  // Velocidad y audio se aplican al propio <video>; también tras cargar otro archivo.
+  useEffect(() => {
+    const video: HTMLVideoElement | null = videoRef.current;
+    if (!video) {
+      return;
+    }
+    video.defaultPlaybackRate = velocidad;
+    video.playbackRate = velocidad;
+    video.muted = !conAudio;
+    video.volume = Math.min(1, volumen);
+  }, [videoRef, proceso.url, velocidad, conAudio, volumen]);
 
   if (grabacion.estado === "grabando") {
     return <VistaGrabacion grabacion={grabacion} />;
@@ -62,12 +82,15 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos, 
     );
   }
 
-  const fijarEntrada = (): void => rango?.fijar(transporte.leerTiempo(), rango.fin);
-  const fijarSalida = (): void => rango?.fijar(rango.inicio, transporte.leerTiempo());
+  const fijarEntrada = (): void => rango.fijar(transporte.leerTiempo(), rango.fin);
+  const fijarSalida = (): void => rango.fijar(rango.inicio, transporte.leerTiempo());
+  const subtitulo: Cue | undefined = edicion.subtitulos?.cues.find(
+    (cue: Cue): boolean => transporte.tiempo >= cue.inicio && transporte.tiempo < cue.fin,
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="lienzo-fondo flex min-h-0 flex-1 items-center justify-center p-4">
+      <div ref={marcoRef} className="lienzo-fondo relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
         <video
           ref={videoRef}
           src={proceso.url}
@@ -75,8 +98,16 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos, 
           preload="metadata"
           onClick={transporte.alternar}
           {...transporte.eventos}
+          style={estiloVista(edicion, transporte.dimensiones, marco)}
           className="max-h-full max-w-full cursor-pointer rounded-sm bg-black shadow-lg"
         />
+        {subtitulo && (
+          <p className="pointer-events-none absolute inset-x-4 bottom-6 text-center">
+            <span className="rounded bg-black/75 box-decoration-clone px-2 py-0.5 text-[15px] leading-7 whitespace-pre-line text-white">
+              {subtitulo.texto}
+            </span>
+          </p>
+        )}
       </div>
       <div className="shrink-0 border-t border-black/[.08] bg-background px-2 pt-1.5 pb-6 dark:border-white/[.1]">
         <div className="flex flex-wrap items-center gap-1">
@@ -117,40 +148,66 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos, 
           <span className="px-1.5 text-[12px] tabular-nums text-zinc-600 dark:text-zinc-300">
             {formatearTiempoPreciso(transporte.tiempo)} / {formatearTiempoPreciso(proceso.duracion)}
           </span>
-          {rango && (
-            <div className="ml-auto flex flex-wrap items-center gap-1">
-              <button type="button" disabled={ocupado} onClick={fijarEntrada} title="Marca la entrada en el cabezal (I)" className={CLASE_BOTON}>
-                Entrada <kbd className="text-[10px] text-zinc-500">I</kbd>
-              </button>
-              <button type="button" disabled={ocupado} onClick={fijarSalida} title="Marca la salida en el cabezal (O)" className={CLASE_BOTON}>
-                Salida <kbd className="text-[10px] text-zinc-500">O</kbd>
-              </button>
-              <button
-                type="button"
-                disabled={!rango.valido}
-                onClick={(): void => transporte.verTramo(rango.inicio, rango.fin)}
-                title="Reproduce solo el tramo marcado"
-                className={CLASE_BOTON}
-              >
-                Ver tramo
-              </button>
-              <span className="px-1 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                {formatearTiempoPreciso(rango.inicio)} – {formatearTiempoPreciso(rango.fin)}
-                {rango.valido ? ` (${formatearTiempoPreciso(rango.fin - rango.inicio)})` : ""}
-              </span>
-            </div>
-          )}
+          <div className="ml-auto flex flex-wrap items-center gap-1">
+            <button type="button" disabled={ocupado} onClick={fijarEntrada} title="Marca la entrada en el cabezal (I)" className={CLASE_BOTON}>
+              Entrada <kbd className="text-[10px] text-zinc-500">I</kbd>
+            </button>
+            <button type="button" disabled={ocupado} onClick={fijarSalida} title="Marca la salida en el cabezal (O)" className={CLASE_BOTON}>
+              Salida <kbd className="text-[10px] text-zinc-500">O</kbd>
+            </button>
+            <span className="px-1 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              {formatearTiempoPreciso(rango.inicio)} – {formatearTiempoPreciso(rango.fin)}
+              {rango.valido ? ` (${formatearTiempoPreciso(rango.fin - rango.inicio)})` : ""}
+            </span>
+          </div>
         </div>
         <div className="pt-2">
           <LineaTiempo
             duracion={proceso.duracion}
             tiempo={transporte.tiempo}
             onBuscar={transporte.buscar}
-            rango={rango ?? undefined}
+            rango={rango}
             deshabilitado={ocupado}
           />
         </div>
       </div>
     </div>
   );
+}
+
+/** Tamaño del contenido de un elemento, actualizado al redimensionarse; `clave` vuelve a observarlo. */
+function useTamanoElemento(elementoRef: RefObject<HTMLElement | null>, clave: string | null): Dimensiones | null {
+  const [tamano, setTamano] = useState<Dimensiones | null>(null);
+  useEffect(() => {
+    const elemento: HTMLElement | null = elementoRef.current;
+    if (!elemento) {
+      return;
+    }
+    const observador: ResizeObserver = new ResizeObserver((entradas: ResizeObserverEntry[]): void => {
+      const caja: DOMRectReadOnly = entradas[0].contentRect;
+      setTamano({ ancho: caja.width, alto: caja.height });
+    });
+    observador.observe(elemento);
+    return (): void => observador.disconnect();
+  }, [elementoRef, clave]);
+  return tamano;
+}
+
+/**
+ * Giro y volteo en vivo. Con 90° o 270° el video tumbado se encoge para caber
+ * en el marco, porque una transformación CSS no cambia el tamaño que ocupa.
+ */
+function estiloVista(edicion: Edicion, video: Dimensiones | null, marco: Dimensiones | null): CSSProperties | undefined {
+  const transform: string | undefined = transformacionCss(edicion);
+  if (!transform) {
+    return undefined;
+  }
+  if (!video || !marco) {
+    return { transform };
+  }
+  const tumbado: boolean = edicion.rotacion === 90 || edicion.rotacion === 270;
+  const anchoVisible: number = tumbado ? video.alto : video.ancho;
+  const altoVisible: number = tumbado ? video.ancho : video.alto;
+  const escala: number = Math.min(marco.ancho / anchoVisible, marco.alto / altoVisible, 1);
+  return { transform, width: video.ancho * escala, height: video.alto * escala, maxWidth: "none", maxHeight: "none" };
 }
