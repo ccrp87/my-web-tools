@@ -2,10 +2,15 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { descargarBlob } from "../imagen/lib/lienzo";
-import { BarraOperaciones } from "./components/BarraOperaciones";
+import { BarraHerramientas } from "./components/BarraHerramientas";
 import { BarraVideo } from "./components/BarraVideo";
 import { LienzoVideo } from "./components/LienzoVideo";
-import { PanelOperacion } from "./components/PanelOperacion";
+import { PanelEdicion } from "./components/PanelEdicion";
+import { tramoEsCompleto } from "./components/AjusteTramo";
+import { useEdicion } from "./components/useEdicion";
+import type { EstadoEdicion } from "./components/useEdicion";
+import { useExportacion } from "./components/useExportacion";
+import type { Exportacion } from "./components/useExportacion";
 import { useGrabacion } from "./components/useGrabacion";
 import type { Grabacion } from "./components/useGrabacion";
 import { useProcesoVideo } from "./components/useProcesoVideo";
@@ -14,29 +19,21 @@ import { useRango } from "./components/useRango";
 import type { Rango } from "./components/useRango";
 import { useTransporte } from "./components/useTransporte";
 import type { Transporte } from "./components/useTransporte";
+import { HERRAMIENTAS } from "./herramientas/registro";
+import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
-import { OPERACIONES } from "./operaciones/registro";
-import type { ConfiguracionOperacion, ContextoOperacion, DatosOperacion, IdOperacion } from "./operaciones/tipos";
-import { useAudio } from "./operaciones/useAudio";
-import { useComprimir } from "./operaciones/useComprimir";
-import { useConvertir } from "./operaciones/useConvertir";
-import { useFotograma } from "./operaciones/useFotograma";
-import { useGif } from "./operaciones/useGif";
-import { useRecortar } from "./operaciones/useRecortar";
-import { useSubtitulos } from "./operaciones/useSubtitulos";
-import { useTransformar } from "./operaciones/useTransformar";
-import { useUnir } from "./operaciones/useUnir";
-import { useVelocidad } from "./operaciones/useVelocidad";
+import { duracionFinal, resumenCambios } from "./lib/edicion";
+import type { Cambio, IdCambio, Tramo } from "./lib/edicion";
 
 interface EditorVideoProps {
   /** Enlace a la portada, o `null` si no hay a dónde volver. */
   urlVolver: string | null;
 }
 
-/** Operación que corresponde a una tecla de atajo, si la hay. */
-function operacionPorTecla(tecla: string): DatosOperacion | undefined {
+/** Herramienta que corresponde a una tecla de atajo, si la hay. */
+function herramientaPorTecla(tecla: string): DatosHerramienta | undefined {
   const mayuscula: string = tecla.toUpperCase();
-  return OPERACIONES.find((operacion: DatosOperacion): boolean => operacion.tecla === mayuscula);
+  return HERRAMIENTAS.find((herramienta: DatosHerramienta): boolean => herramienta.tecla === mayuscula);
 }
 
 /** Indica si el foco está en un campo donde las teclas deben escribir, no actuar como atajos. */
@@ -64,12 +61,26 @@ function detalleVideo(proceso: ProcesoVideo, transporte: Transporte): string | n
   return partes.join(" · ");
 }
 
-/** Editor de video a pantalla completa con la misma distribución que el editor SVG. */
+/**
+ * Editor de video a pantalla completa con la misma distribución que el editor SVG.
+ * Cada herramienta suma un cambio a una sola edición, que la vista previa muestra
+ * en vivo y que se exporta en un único paso de FFmpeg.
+ */
 export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const proceso: ProcesoVideo = useProcesoVideo({ usaFfmpeg: true, videoRef });
   const rangoBase: Rango = useRango(proceso.url, proceso.duracion);
-  const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion);
+  const estado: EstadoEdicion = useEdicion(proceso.url, proceso.invalidar);
+  const [idHerramienta, setIdHerramienta] = useState<IdHerramienta>("recortar");
+  const herramienta: DatosHerramienta =
+    HERRAMIENTAS.find((datos: DatosHerramienta): boolean => datos.id === idHerramienta) ?? HERRAMIENTAS[0];
+
+  // Un tramo que cubre todo el video equivale a no haber marcado nada.
+  const tramo: Tramo | null =
+    rangoBase.valido && !tramoEsCompleto(rangoBase, proceso.duracion) ? { inicio: rangoBase.inicio, fin: rangoBase.fin } : null;
+  const tramoEfectivo: Tramo = tramo ?? { inicio: 0, fin: proceso.duracion };
+  // La vista previa solo reproduce el tramo marcado.
+  const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion, tramo);
   // Mover el tramo descarta el resultado anterior, venga de las asas, del panel o de I/O.
   const rango: Rango = {
     ...rangoBase,
@@ -79,31 +90,28 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     },
   };
   const grabacion: Grabacion = useGrabacion({ onListo: proceso.cargar, onError: proceso.rechazar });
-  const [idOperacion, setIdOperacion] = useState<IdOperacion>("recortar");
+  const exportacion: Exportacion = useExportacion(
+    {
+      edicion: estado.edicion,
+      tramo,
+      tramoEfectivo,
+      tramoValido: rangoBase.valido,
+      dimensiones: transporte.dimensiones,
+      alCambiar: proceso.invalidar,
+    },
+    proceso.archivo?.name ?? null,
+  );
 
-  const contexto: ContextoOperacion = { proceso, rango, leerCabezal: transporte.leerTiempo };
-  const configuraciones: Record<IdOperacion, ConfiguracionOperacion> = {
-    recortar: useRecortar(contexto),
-    comprimir: useComprimir(contexto),
-    gif: useGif(contexto),
-    fotograma: useFotograma(contexto),
-    audio: useAudio(contexto),
-    convertir: useConvertir(contexto),
-    velocidad: useVelocidad(contexto),
-    transformar: useTransformar(contexto),
-    unir: useUnir(contexto),
-    subtitulos: useSubtitulos(contexto),
-  };
-
-  const datos: DatosOperacion =
-    OPERACIONES.find((operacion: DatosOperacion): boolean => operacion.id === idOperacion) ?? OPERACIONES[0];
-  const configuracion: ConfiguracionOperacion = configuraciones[idOperacion];
+  const cambios: Cambio[] = resumenCambios(tramo, estado.edicion);
+  const cambiosActivos: ReadonlySet<IdCambio> = new Set<IdCambio>(cambios.map((cambio: Cambio): IdCambio => cambio.id));
   const procesando: boolean = proceso.estado === "procesando";
+  const contexto: ContextoHerramienta = { estado, rango, duracion: proceso.duracion, leerCabezal: transporte.leerTiempo };
 
-  const elegirOperacion = (id: IdOperacion): void => {
-    if (id !== idOperacion) {
-      setIdOperacion(id);
-      proceso.invalidar();
+  const deshacer = (cambio: Cambio): void => {
+    if (cambio.id === "tramo") {
+      rango.fijar(0, proceso.duracion);
+    } else {
+      estado.restablecer(cambio.id);
     }
   };
 
@@ -116,9 +124,10 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     }
   };
 
-  const procesar = (): void => {
-    if (!procesando && configuracion.motivoBloqueo === null) {
-      void proceso.procesar(configuracion.procesador, datos.mensajeError);
+  const exportar = (): void => {
+    if (!procesando && exportacion.motivoBloqueo === null) {
+      videoRef.current?.pause();
+      void proceso.procesar(exportacion.procesador, "No se pudo exportar el video. Prueba con otro formato o una calidad más ligera.");
     }
   };
 
@@ -142,14 +151,14 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     } else if (hayVideo && (evento.key === "ArrowLeft" || evento.key === "ArrowRight")) {
       evento.preventDefault();
       transporte.paso(evento.key === "ArrowLeft" ? -1 : 1);
-    } else if (hayVideo && datos.usaRango && !procesando && (evento.key === "i" || evento.key === "I")) {
+    } else if (hayVideo && !procesando && (evento.key === "i" || evento.key === "I")) {
       rango.fijar(transporte.leerTiempo(), rango.fin);
-    } else if (hayVideo && datos.usaRango && !procesando && (evento.key === "o" || evento.key === "O")) {
+    } else if (hayVideo && !procesando && (evento.key === "o" || evento.key === "O")) {
       rango.fijar(rango.inicio, transporte.leerTiempo());
     } else if (!procesando) {
-      const operacion: DatosOperacion | undefined = operacionPorTecla(evento.key);
-      if (operacion) {
-        elegirOperacion(operacion.id);
+      const elegida: DatosHerramienta | undefined = herramientaPorTecla(evento.key);
+      if (elegida) {
+        setIdHerramienta(elegida.id);
       }
     }
   });
@@ -174,23 +183,33 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
         onCerrar={proceso.limpiar}
       />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <BarraOperaciones activa={idOperacion} deshabilitada={procesando} onElegir={elegirOperacion} />
+        <BarraHerramientas
+          activa={idHerramienta}
+          cambiosActivos={cambiosActivos}
+          deshabilitada={procesando}
+          onElegir={setIdHerramienta}
+        />
         <section className="flex h-[70vh] min-w-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1">
           <LienzoVideo
             proceso={proceso}
             videoRef={videoRef}
             transporte={transporte}
-            rango={datos.usaRango ? rango : null}
+            rango={rango}
+            edicion={estado.edicion}
             onArchivos={recibirArchivos}
             grabacion={grabacion}
           />
         </section>
         <aside className="flex min-h-0 flex-col border-t border-black/[.08] bg-background lg:w-72 lg:shrink-0 lg:border-t-0 lg:border-l dark:border-white/[.1]">
-          <PanelOperacion
-            datos={datos}
-            configuracion={configuracion}
+          <PanelEdicion
+            herramienta={herramienta}
+            contexto={contexto}
+            cambios={cambios}
+            duracionFinal={duracionFinal(tramoEfectivo, estado.edicion)}
+            exportacion={exportacion}
             proceso={proceso}
-            onProcesar={procesar}
+            onDeshacer={deshacer}
+            onExportar={exportar}
             onDescargar={descargar}
           />
         </aside>

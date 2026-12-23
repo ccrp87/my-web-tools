@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { duracionFinal, EDICION_INICIAL, restablecerCambio, resumenCambios, soloTramo, transformacionCss } from "./edicion";
+import type { Cambio, ClipUnido, Edicion } from "./edicion";
+
+const clip = (duracion: number | null): ClipUnido => ({ id: 1, archivo: new File([], "c.mp4"), duracion });
+
+describe("edicion", () => {
+  it("sin cambios no hay resumen y se considera solo tramo", () => {
+    expect(resumenCambios(null, EDICION_INICIAL)).toEqual([]);
+    expect(soloTramo(EDICION_INICIAL)).toBe(true);
+    expect(transformacionCss(EDICION_INICIAL)).toBeUndefined();
+  });
+
+  it("resume los cambios en orden de aplicación", () => {
+    const edicion: Edicion = { ...EDICION_INICIAL, velocidad: 1.5, rotacion: 90, voltearVertical: true, volumen: 0.5, clips: [clip(2)] };
+    expect(resumenCambios({ inicio: 1, fin: 2 }, edicion).map((cambio: Cambio): string => cambio.texto)).toEqual([
+      "Tramo 0:01.0 – 0:02.0",
+      "1 clip unido al final",
+      "Velocidad 1,5×",
+      "Girado 90° · volteo vertical",
+      "Volumen 50 %",
+    ]);
+    expect(soloTramo(edicion)).toBe(false);
+  });
+
+  it("calcula la duración final con clips y velocidad", () => {
+    const edicion: Edicion = { ...EDICION_INICIAL, velocidad: 2, clips: [clip(4), clip(null)] };
+    expect(duracionFinal({ inicio: 1, fin: 7 }, edicion)).toBe(5);
+  });
+
+  it("restablece un cambio sin tocar los demás", () => {
+    const edicion: Edicion = { ...EDICION_INICIAL, conAudio: false, rotacion: 270, voltearHorizontal: true };
+    const sinGiro: Edicion = restablecerCambio(edicion, "giro");
+    expect(sinGiro.rotacion).toBe(0);
+    expect(sinGiro.voltearHorizontal).toBe(false);
+    expect(sinGiro.conAudio).toBe(false);
+  });
+
+  it("la transformación CSS voltea en pantalla tras girar", () => {
+    expect(transformacionCss({ ...EDICION_INICIAL, rotacion: 90, voltearHorizontal: true })).toBe("scale(-1, 1) rotate(90deg)");
+  });
+});

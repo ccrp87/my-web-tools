@@ -1,0 +1,269 @@
+import { cadenaAtempo, filtroTransformacion, par } from "./argumentos";
+import type { Rotacion } from "./argumentos";
+import type { FormatoAudio } from "./formatos";
+
+/**
+ * Comando único de FFmpeg que aplica toda la edición acumulada (tramo, clips,
+ * velocidad, giro, audio y subtítulos) y codifica al formato elegido.
+ * Las comas dentro de expresiones de filtros van escapadas (`\,`).
+ */
+
+export type ContenedorVideo = "mp4" | "webm" | "mov" | "mkv" | "avi";
+export type CalidadExportacion = "alta" | "media" | "baja";
+/** Alto máximo en píxeles, o "original" para no escalar. */
+export type ResolucionExportacion = "original" | "1080" | "720" | "480";
+
+export interface DatosContenedor {
+  id: ContenedorVideo;
+  etiqueta: string;
+  tipoMime: string;
+  /** Códec de la pista de subtítulos, o `null` si el contenedor no los admite. */
+  codecSubtitulos: string | null;
+}
+
+export const CONTENEDORES_VIDEO: readonly DatosContenedor[] = [
+  { id: "mp4", etiqueta: "MP4", tipoMime: "video/mp4", codecSubtitulos: "mov_text" },
+  { id: "webm", etiqueta: "WEBM", tipoMime: "video/webm", codecSubtitulos: "webvtt" },
+  { id: "mov", etiqueta: "MOV", tipoMime: "video/quicktime", codecSubtitulos: "mov_text" },
+  { id: "mkv", etiqueta: "MKV", tipoMime: "video/x-matroska", codecSubtitulos: "srt" },
+  { id: "avi", etiqueta: "AVI", tipoMime: "video/x-msvideo", codecSubtitulos: null },
+];
+
+export function datosContenedor(id: ContenedorVideo): DatosContenedor {
+  return CONTENEDORES_VIDEO.find((contenedor: DatosContenedor): boolean => contenedor.id === id) ?? CONTENEDORES_VIDEO[0];
+}
+
+export interface SalidaVideo {
+  tipo: "video";
+  contenedor: ContenedorVideo;
+  calidad: CalidadExportacion;
+  resolucion: ResolucionExportacion;
+}
+
+export interface SalidaGif {
+  tipo: "gif";
+  fps: number;
+  /** Ancho máximo en píxeles, o `null` para conservar el original. */
+  ancho: number | null;
+}
+
+export interface SalidaAudio {
+  tipo: "audio";
+  formato: FormatoAudio;
+  bitrateKbps: number;
+}
+
+/** Corte sin recodificar: solo cuando la edición se limita a un tramo. */
+export interface SalidaCopia {
+  tipo: "copia";
+}
+
+export type SalidaExportacion = SalidaVideo | SalidaGif | SalidaAudio | SalidaCopia;
+
+export interface PlanExportacion {
+  /** Parte del video principal que se conserva, o `null` para el video entero. */
+  tramo: { inicio: number; fin: number } | null;
+  velocidad: number;
+  rotacion: Rotacion;
+  voltearHorizontal: boolean;
+  voltearVertical: boolean;
+  conAudio: boolean;
+  volumen: number;
+  /** Cantidad de clips unidos; son los primeros archivos adicionales. */
+  clips: number;
+  /** Tamaño al que se encajan los clips unidos (el del video principal). */
+  tamano: { ancho: number; alto: number };
+  /** Idioma de la pista de subtítulos (último archivo adicional), o `null` sin subtítulos. */
+  idiomaSubtitulos: string | null;
+  salida: SalidaExportacion;
+}
+
+const CRF_H264: Readonly<Record<CalidadExportacion, number>> = { alta: 23, media: 28, baja: 33 };
+const CRF_VP8: Readonly<Record<CalidadExportacion, number>> = { alta: 10, media: 20, baja: 30 };
+const BITRATE_VP8: Readonly<Record<CalidadExportacion, string>> = { alta: "4M", media: "2M", baja: "1M" };
+const CALIDAD_MPEG4: Readonly<Record<CalidadExportacion, number>> = { alta: 3, media: 6, baja: 10 };
+
+function segundos(valor: number): string {
+  return Math.max(0, valor).toFixed(3);
+}
+
+function codecsVideo(salida: SalidaVideo): string[] {
+  switch (salida.contenedor) {
+    case "webm":
+      return [
+        "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "5",
+        "-crf", String(CRF_VP8[salida.calidad]), "-b:v", BITRATE_VP8[salida.calidad],
+      ];
+    case "avi":
+      return ["-c:v", "mpeg4", "-q:v", String(CALIDAD_MPEG4[salida.calidad])];
+    default:
+      return ["-c:v", "libx264", "-preset", "veryfast", "-crf", String(CRF_H264[salida.calidad])];
+  }
+}
+
+function codecsAudio(salida: SalidaVideo): string[] {
+  switch (salida.contenedor) {
+    case "webm":
+      return ["-c:a", "libvorbis", "-b:a", "128k"];
+    case "avi":
+      return ["-c:a", "libmp3lame", "-b:a", "192k"];
+    default:
+      return ["-c:a", "aac", "-b:a", "128k"];
+  }
+}
+
+/** Entradas: el principal (con el tramo como opciones de entrada) y los adicionales. */
+function entradas(entrada: string, adicionales: readonly string[], plan: PlanExportacion): string[] {
+  const principal: string[] = plan.tramo
+    ? ["-ss", segundos(plan.tramo.inicio), "-t", segundos(plan.tramo.fin - plan.tramo.inicio), "-i", entrada]
+    : ["-i", entrada];
+  return [...principal, ...adicionales.flatMap((ruta: string): string[] => ["-i", ruta])];
+}
+
+/** Corte rápido: copia los flujos tal cual y corta en el fotograma clave más cercano. */
+function argumentosCopia(entrada: string, salida: string, plan: PlanExportacion): string[] {
+  const tramo: string[] = plan.tramo
+    ? ["-ss", segundos(plan.tramo.inicio), "-i", entrada, "-t", segundos(plan.tramo.fin - plan.tramo.inicio)]
+    : ["-i", entrada];
+  return [...tramo, "-c", "copy", "-avoid_negative_ts", "make_zero", salida];
+}
+
+interface Grafo {
+  filtros: string[];
+  /** Etiqueta del video ya unido, p. ej. "[0:v]" o "[vu]". */
+  video: string;
+  /** Etiqueta del audio ya unido, o `null` si no se usa audio. */
+  audio: string | null;
+}
+
+/** Une el principal con los clips (encajados al mismo tamaño y fps) o deja las pistas tal cual. */
+function grafoUnion(plan: PlanExportacion, conVideo: boolean, conAudio: boolean): Grafo {
+  if (plan.clips === 0) {
+    return { filtros: [], video: "[0:v]", audio: conAudio ? "[0:a]" : null };
+  }
+  const ancho: number = par(plan.tamano.ancho);
+  const alto: number = par(plan.tamano.alto);
+  const filtros: string[] = [];
+  const pares: string[] = [];
+  for (let indice: number = 0; indice <= plan.clips; indice += 1) {
+    if (conVideo) {
+      filtros.push(
+        `[${indice}:v]scale=${ancho}:${alto}:force_original_aspect_ratio=decrease,` +
+          `pad=${ancho}:${alto}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${indice}]`,
+      );
+      pares.push(`[v${indice}]`);
+    }
+    if (conAudio) {
+      filtros.push(`[${indice}:a]aresample=44100,aformat=channel_layouts=stereo[a${indice}]`);
+      pares.push(`[a${indice}]`);
+    }
+  }
+  const salidas: string = `${conVideo ? "[vu]" : ""}${conAudio ? "[au]" : ""}`;
+  filtros.push(`${pares.join("")}concat=n=${plan.clips + 1}:v=${conVideo ? 1 : 0}:a=${conAudio ? 1 : 0}${salidas}`);
+  return { filtros, video: "[vu]", audio: conAudio ? "[au]" : null };
+}
+
+/** Filtros de video comunes (velocidad y giro) más los propios de la salida. */
+function cadenaVideo(plan: PlanExportacion, salida: SalidaVideo | SalidaGif): string {
+  const filtros: string[] = [];
+  if (plan.velocidad !== 1) {
+    filtros.push(`setpts=PTS/${plan.velocidad}`);
+  }
+  const giro: string | null = filtroTransformacion(plan);
+  if (giro) {
+    filtros.push(giro);
+  }
+  if (salida.tipo === "gif") {
+    const escala: string = salida.ancho === null ? "" : `,scale=min(${salida.ancho}\\,iw):-1:flags=lanczos`;
+    filtros.push(`fps=${salida.fps}${escala},split[g1][g2];[g1]palettegen[p];[g2][p]paletteuse=dither=bayer`);
+  } else {
+    if (salida.resolucion !== "original") {
+      filtros.push(`scale=-2:min(${salida.resolucion}\\,ih)`);
+    }
+    filtros.push("format=yuv420p");
+  }
+  return filtros.join(",");
+}
+
+function cadenaAudio(plan: PlanExportacion): string | null {
+  const filtros: string[] = [];
+  if (plan.velocidad !== 1) {
+    filtros.push(cadenaAtempo(plan.velocidad));
+  }
+  if (plan.volumen !== 1) {
+    filtros.push(`volume=${Number(plan.volumen.toFixed(2))}`);
+  }
+  return filtros.length > 0 ? filtros.join(",") : null;
+}
+
+/**
+ * Argumentos del comando de exportación. `adicionales` son las rutas de los
+ * clips (en orden) seguidas, si hay, de la del archivo SRT de subtítulos.
+ */
+export function argumentosExportacion(
+  entrada: string,
+  adicionales: readonly string[],
+  salida: string,
+  plan: PlanExportacion,
+): string[] {
+  const destino: SalidaExportacion = plan.salida;
+  if (destino.tipo === "copia") {
+    return argumentosCopia(entrada, salida, plan);
+  }
+  const conVideo: boolean = destino.tipo !== "audio";
+  const conAudio: boolean = plan.conAudio && destino.tipo !== "gif";
+  const grafo: Grafo = grafoUnion(plan, conVideo, conAudio);
+  const filtros: string[] = [...grafo.filtros];
+  const mapas: string[] = [];
+
+  if (destino.tipo !== "audio") {
+    filtros.push(`${grafo.video}${cadenaVideo(plan, destino)}[v]`);
+    mapas.push("-map", "[v]");
+  }
+
+  if (conAudio) {
+    const cadena: string | null = cadenaAudio(plan);
+    if (cadena === null && plan.clips === 0) {
+      // Sin filtros de audio se copia la pista si existe: un video mudo no falla.
+      mapas.push("-map", destino.tipo === "audio" ? "0:a" : "0:a?");
+    } else {
+      filtros.push(`${grafo.audio ?? "[0:a]"}${cadena ?? "anull"}[a]`);
+      mapas.push("-map", "[a]");
+    }
+  }
+
+  const subtitulos: boolean = destino.tipo === "video" && plan.idiomaSubtitulos !== null;
+  const codecSubtitulos: string | null = destino.tipo === "video" ? datosContenedor(destino.contenedor).codecSubtitulos : null;
+  if (subtitulos && codecSubtitulos) {
+    mapas.push("-map", `${plan.clips + 1}:0`);
+  }
+
+  const argumentos: string[] = [...entradas(entrada, adicionales, plan)];
+  if (filtros.length > 0) {
+    argumentos.push("-filter_complex", filtros.join(";"));
+  }
+  argumentos.push(...mapas);
+
+  if (destino.tipo === "gif") {
+    return [...argumentos, "-loop", "0", salida];
+  }
+  if (destino.tipo === "audio") {
+    argumentos.push("-c:a", destino.formato.codec);
+    if (destino.formato.admiteBitrate) {
+      argumentos.push("-b:a", `${destino.bitrateKbps}k`);
+    }
+    return [...argumentos, salida];
+  }
+
+  argumentos.push(...codecsVideo(destino));
+  if (conAudio) {
+    argumentos.push(...codecsAudio(destino));
+  }
+  if (subtitulos && codecSubtitulos) {
+    argumentos.push("-c:s", codecSubtitulos, "-metadata:s:s:0", `language=${plan.idiomaSubtitulos}`);
+  }
+  if (destino.contenedor === "mp4" || destino.contenedor === "mov") {
+    argumentos.push("-movflags", "+faststart");
+  }
+  return [...argumentos, salida];
+}
