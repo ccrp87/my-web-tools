@@ -3,7 +3,11 @@
  * sobrevive a recargar la página (F5) y recuerda su archivo de Google Drive.
  */
 
-const CLAVE_SESION: string = "imagen:editar-svg:sesion";
+import { claveLocalMigrada } from "./almacenMigrado";
+
+/** Clave de antes de que el editor pasara de /imagen/editar-svg a /imagen/editar. */
+const CLAVE_SESION_ANTIGUA: string = "imagen:editar-svg:sesion";
+const CLAVE_SESION: string = "imagen:editar:sesion";
 const EXTENSION_SVG: RegExp = /\.svg$/i;
 
 export interface SesionSvg {
@@ -41,7 +45,7 @@ export function parsearSesion(crudo: unknown): SesionSvg | null {
 
 export function leerSesion(): SesionSvg | null {
   try {
-    const crudo: string | null = window.localStorage.getItem(CLAVE_SESION);
+    const crudo: string | null = window.localStorage.getItem(claveLocalMigrada(CLAVE_SESION_ANTIGUA, CLAVE_SESION));
     return crudo ? parsearSesion(JSON.parse(crudo)) : null;
   } catch {
     return null;

@@ -14,9 +14,17 @@ import type { ArchivoDescargado, ResultadoSincronizacion } from "../../lib/googl
 import type { DrivePickedFile } from "../../lib/googleDrive";
 import type { DriveFolderChooser } from "../../lib/useDriveFolderChooser";
 import { TIPO_SVG } from "./svg";
+import { claveLocalMigrada } from "./almacenMigrado";
 import { nombreConExtensionSvg } from "./svgSesion";
 
-const CLAVE_CARPETA: string = "imagen:editar-svg:drive-carpeta";
+/** Clave de antes de que el editor pasara de /imagen/editar-svg a /imagen/editar. */
+const CLAVE_CARPETA_ANTIGUA: string = "imagen:editar-svg:drive-carpeta";
+const CLAVE_CARPETA: string = "imagen:editar:drive-carpeta";
+
+/** Clave de la última carpeta, con lo guardado bajo la clave antigua ya movido. */
+function claveCarpeta(): string {
+  return claveLocalMigrada(CLAVE_CARPETA_ANTIGUA, CLAVE_CARPETA);
+}
 const NOMBRE_POR_DEFECTO: string = "dibujo";
 
 /** Nombre del archivo en Drive: limpio y con `.svg`. */
@@ -25,7 +33,7 @@ export function nombreArchivoDrive(nombre: string): string {
 }
 
 export function leerUltimaCarpetaSvg(): DrivePickedFile | null {
-  return leerUltimaCarpeta(CLAVE_CARPETA);
+  return leerUltimaCarpeta(claveCarpeta());
 }
 
 /** Sube el SVG (sobrescribe `idExistente` si sigue en Drive); `null` si se cancela la carpeta. */
@@ -36,7 +44,7 @@ export function subirSvgADrive(
   elegirCarpeta: DriveFolderChooser,
 ): Promise<DrivePickedFile | null> {
   return subirDocumentoADrive(
-    { nombreArchivo: nombreArchivoDrive(nombre), contenido: texto, tipoMime: TIPO_SVG, idExistente, claveCarpeta: CLAVE_CARPETA },
+    { nombreArchivo: nombreArchivoDrive(nombre), contenido: texto, tipoMime: TIPO_SVG, idExistente, claveCarpeta: claveCarpeta() },
     elegirCarpeta,
   );
 }

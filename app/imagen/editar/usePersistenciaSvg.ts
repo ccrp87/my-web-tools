@@ -26,7 +26,7 @@ const OPCIONES_CARPETA: DriveFolderChooserOptions = {
   readLastFolder: leerUltimaCarpetaSvg,
   defaultFolderName: "SVG",
   description: "Después el SVG se guarda solo en ese archivo con cada cambio.",
-  logPrefix: "imagen/editar-svg",
+  logPrefix: "imagen/editar",
 };
 
 export interface PersistenciaSvg {
@@ -148,7 +148,7 @@ export function usePersistenciaSvg(
           onError("El archivo ya no existe en Google Drive; el SVG queda solo en este navegador.");
           return;
         }
-        console.error("[imagen/editar-svg] no se pudo sincronizar con Google Drive", error);
+        console.error("[imagen/editar] no se pudo sincronizar con Google Drive", error);
         setClaveError(clave);
       } finally {
         enCursoRef.current = false;
@@ -205,7 +205,7 @@ export function usePersistenciaSvg(
     if (isGoogleDriveCancellation(error)) {
       return;
     }
-    console.error(`[imagen/editar-svg] ${mensaje}`, error);
+    console.error(`[imagen/editar] ${mensaje}`, error);
     onError(error instanceof Error && error.message ? error.message : mensaje);
   };
 
