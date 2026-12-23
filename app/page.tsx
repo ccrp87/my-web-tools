@@ -23,9 +23,9 @@ const TOOLS: readonly Tool[] = [
   },
   {
     href: "/video",
-    name: "Procesar video",
+    name: "Editor de video",
     description:
-      "Sube un video y extrae su audio en el formato y calidad que elijas.",
+      "Recorta, comprime, convierte a GIF, captura fotogramas, extrae el audio o cambia el formato de tus videos.",
   },
   {
     href: "/vacaciones",

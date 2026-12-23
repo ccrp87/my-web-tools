@@ -56,3 +56,14 @@ export function buildOutputFileName(
     lastDotIndex > 0 ? originalName.slice(0, lastDotIndex) : originalName;
   return `${baseName}_${operationSuffix}.${outputExtension}`;
 }
+
+/** "m:ss.d": tiempo con décimas, para rangos y fotogramas. */
+export function formatearTiempoPreciso(segundos: number): string {
+  const decimas: number = Math.max(0, Math.round(segundos * 10));
+  const minutos: number = Math.floor(decimas / 600);
+  const resto: number = (decimas % 600) / 10;
+  return `${minutos}:${resto.toFixed(1).padStart(4, "0")}`;
+}
+
+export const ACCEPT_VIDEO: string = `video/*,${ACCEPTED_VIDEO_EXTENSIONS.join(",")}`;
+export const DESCRIPCION_FORMATOS_VIDEO: string = "MP4, MOV, WEBM, AVI o MKV";
