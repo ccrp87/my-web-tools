@@ -42,6 +42,7 @@ import { extraerColores, reemplazarColor } from "../lib/svgColores";
 import type { ColorSvg } from "../lib/svgColores";
 import { exportarRaster, fijarTamanoSvg, formatearSvg, limpiarSvg } from "../lib/svgEditor";
 import type { OpcionesLimpieza } from "../lib/svgEditor";
+import { svgNativo } from "../lib/svgNativo";
 import {
   agrupar,
   alternarBloqueo,
@@ -131,6 +132,8 @@ const DESPLAZAMIENTOS: Readonly<Record<string, [number, number]>> = {
 /** Calidad de WEBP/JPG al exportar (PNG no la usa). */
 const CALIDAD_EXPORTACION: number = 0.92;
 const SUFIJO_SALIDA: string = "_editado";
+/** Se añade al nombre del SVG exportado sin datos del editor. */
+const SUFIJO_NATIVO: string = "_nativo";
 
 /** Cada pegado se desplaza esta fracción del lado mayor del dibujo respecto al anterior. */
 const FRACCION_DESPLAZAMIENTO_PEGADO: number = 1 / 50;
@@ -1083,17 +1086,18 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     }
   };
 
-  const exportar = async (formato: FormatoExportacion, escala: number, area: AreaExportacion): Promise<void> => {
+  const exportar = async (formato: FormatoExportacion, escala: number, area: AreaExportacion, nativo: boolean): Promise<void> => {
     if (!info) {
       return;
     }
     const extension: string = formato === "svg" ? "svg" : extensionDeTipo(formato);
+    const sufijoNativo: string = nativo ? SUFIJO_NATIVO : "";
     const archivo = (fuente: string, tamano: Tamano): Promise<Blob> =>
       formato === "svg"
-        ? Promise.resolve(new Blob([fuente], { type: TIPO_SVG }))
+        ? Promise.resolve(new Blob([nativo ? svgNativo(fuente) : fuente], { type: TIPO_SVG }))
         : exportarRaster(fuente, tamanoExportacion(tamano, escala), formato, CALIDAD_EXPORTACION);
     const nombreMesa = (mesa: Mesa): string =>
-      construirNombreConExtension(documento.nombre, `_${sufijoArchivoMesa(mesa)}`, extension);
+      construirNombreConExtension(documento.nombre, `_${sufijoArchivoMesa(mesa)}${sufijoNativo}`, extension);
     setExportando(true);
     try {
       if (area.tipo === "seleccion") {
@@ -1101,11 +1105,14 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
         if (recorte) {
           descargarBlob(
             await archivo(recorte.texto, recorte.tamano),
-            construirNombreConExtension(documento.nombre, "_seleccion", extension),
+            construirNombreConExtension(documento.nombre, `_seleccion${sufijoNativo}`, extension),
           );
         }
       } else if (area.tipo === "dibujo") {
-        descargarBlob(await archivo(texto, info.tamano), construirNombreConExtension(documento.nombre, SUFIJO_SALIDA, extension));
+        descargarBlob(
+          await archivo(texto, info.tamano),
+          construirNombreConExtension(documento.nombre, `${SUFIJO_SALIDA}${sufijoNativo}`, extension),
+        );
       } else if (area.tipo === "mesa") {
         const mesa: Mesa | undefined = mesasDibujo.mesas[area.indice];
         if (mesa) {
@@ -1118,10 +1125,10 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
           const recorte: { texto: string; tamano: Tamano } = svgDeMesa(texto, mesa);
           archivos.push({ nombre: nombreMesa(mesa), blob: await archivo(recorte.texto, recorte.tamano) });
         }
-        descargarBlob(await crearZip(archivos), construirNombreConExtension(documento.nombre, "_mesas", "zip"));
+        descargarBlob(await crearZip(archivos), construirNombreConExtension(documento.nombre, `_mesas${sufijoNativo}`, "zip"));
       }
     } catch (error: unknown) {
-      console.error("[imagen/editar-svg] no se pudo exportar", error);
+      console.error("[imagen/editar] no se pudo exportar", error);
       setAviso({ tipo: "error", texto: "No se pudo generar la imagen. Prueba con una escala menor." });
     } finally {
       setExportando(false);
@@ -1410,8 +1417,8 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
                     tamanosMesas={mesasDibujo.tamanos}
                     haySeleccion={seleccionValida.length > 0}
                     exportando={exportando}
-                    onExportar={(formato: FormatoExportacion, escala: number, area: AreaExportacion): void => {
-                      void exportar(formato, escala, area);
+                    onExportar={(formato: FormatoExportacion, escala: number, area: AreaExportacion, nativo: boolean): void => {
+                      void exportar(formato, escala, area, nativo);
                     }}
                   />
                 </Seccion>
