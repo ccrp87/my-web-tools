@@ -51,6 +51,7 @@ import type { DriveSyncStatus, LocalSaveStatus } from "./BoardStatus";
 import type { ImportedBoard } from "./lib/googleDriveBoards";
 import { isGoogleDriveCancellation } from "@/app/lib/googleDrive";
 import {
+  disconnectGoogleDriveAccount,
   readGoogleDriveAccount,
   subscribeGoogleDriveAccount,
   switchGoogleDriveAccount,
@@ -725,6 +726,23 @@ export function Whiteboard(): React.JSX.Element {
     }
   }, [driveAccount, flushActiveBoard]);
 
+  const handleDisconnectDriveAccount = useCallback(async (): Promise<void> => {
+    if (
+      !driveAccount ||
+      !window.confirm(
+        `¿Desconectar Google Drive (${driveAccount.email})?
+
+` +
+          "Se retira el permiso de esta app en tu cuenta. Las pizarras de Drive dejarán de aparecer hasta que vuelvas a conectarla; " +
+          "las pizarras locales se mantienen.",
+      )
+    ) {
+      return;
+    }
+    flushActiveBoard();
+    await disconnectGoogleDriveAccount();
+  }, [driveAccount, flushActiveBoard]);
+
   const handleNewBoard = useCallback((): void => {
     if (
       !activeBoard &&
@@ -1114,6 +1132,7 @@ export function Whiteboard(): React.JSX.Element {
           hiddenBoardCount={hiddenBoardCount}
           driveAccountEmail={driveAccountEmail}
           onSwitchDriveAccount={() => void handleSwitchDriveAccount()}
+          onDisconnectDriveAccount={() => void handleDisconnectDriveAccount()}
           activeBoardId={activeBoard ? activeBoard.id : null}
           driveFileIds={driveFileIds}
           boardUploadStates={boardUploadStates}

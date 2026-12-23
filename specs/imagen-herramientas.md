@@ -137,6 +137,11 @@ ampliación hacia una alternativa a Illustrator en specs/editar.md.
   `<g mwt:tipo="…" mwt:datos="{json}">` con los hijos ya expandidos; cada tipo
   se registra en `REGISTRO_OBJETOS` (`leer`, `expandir`). Un tipo no registrado
   o con datos inválidos se trata como grupo normal.
+- Archivo › «Desconectar Google Drive (correo)» aparece si hay una cuenta
+  conectada. Tras confirmar, retira el permiso en Google (revoke de Google
+  Identity Services o POST a oauth2.googleapis.com/revoke), olvida el token y
+  la cuenta guardada, y el documento queda solo en el navegador, sin vínculo
+  con Drive. Si se desconecta desde otra herramienta, también se desvincula.
 - Cada herramienta tiene su propio cursor (flecha negra, flecha blanca,
   pluma, lápiz, cruz con la figura, I de texto, cuentagotas) y la barra de
   estado muestra la herramienta activa con su atajo.

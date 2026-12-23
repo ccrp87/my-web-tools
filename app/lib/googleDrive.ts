@@ -278,6 +278,38 @@ export function clearGoogleDriveAccessToken(): void {
   escribirTokenEnSesion(null);
 }
 
+const URL_REVOCAR: string = "https://oauth2.googleapis.com/revoke";
+
+/**
+ * Retira en Google el permiso de Drive concedido a la app y olvida el token.
+ * Sin token vigente solo se olvida (el permiso caduca solo y se puede quitar en
+ * myaccount.google.com/permissions). Nunca lanza.
+ */
+export async function revokeGoogleDriveAccess(): Promise<void> {
+  const token: string | null = tokenVigente();
+  clearGoogleDriveAccessToken();
+  if (!token) {
+    return;
+  }
+  try {
+    // `revoke` de Google Identity Services; se tipa aparte para no cambiar la forma global de `window.google`.
+    const oauth2: { revoke?: (accessToken: string, done: () => void) => void } | undefined = window.google?.accounts
+      ?.oauth2 as { revoke?: (accessToken: string, done: () => void) => void } | undefined;
+    const revocar: ((accessToken: string, done: () => void) => void) | undefined = oauth2?.revoke?.bind(oauth2);
+    if (revocar) {
+      await new Promise<void>((resolve: () => void) => revocar(token, resolve));
+      return;
+    }
+    await fetch(URL_REVOCAR, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }).toString(),
+    });
+  } catch (error: unknown) {
+    console.warn("[google-drive] No se pudo revocar el permiso:", error);
+  }
+}
+
 /** Error de la API de Drive con su código HTTP (401 = token caducado). */
 export class GoogleDriveHttpError extends Error {
   constructor(message: string, public readonly status: number) {

@@ -16,6 +16,7 @@ interface TopMenuProps {
   hiddenBoardCount: number;
   driveAccountEmail: string | null;
   onSwitchDriveAccount: () => void;
+  onDisconnectDriveAccount: () => void;
   activeBoardId: string | null;
   driveFileIds: Readonly<Record<string, string>>;
   boardUploadStates: Readonly<Record<string, CloudUploadState>>;
@@ -48,6 +49,7 @@ export function TopMenu({
   hiddenBoardCount,
   driveAccountEmail,
   onSwitchDriveAccount,
+  onDisconnectDriveAccount,
   activeBoardId,
   driveFileIds,
   boardUploadStates,
@@ -153,6 +155,7 @@ export function TopMenu({
           onNewBoard={onNewBoard}
           driveAccountEmail={driveAccountEmail}
           onSwitchDriveAccount={onSwitchDriveAccount}
+          onDisconnectDriveAccount={onDisconnectDriveAccount}
           onImportJson={onImportJson}
           onExportPng={onExportPng}
           onExportSvg={onExportSvg}

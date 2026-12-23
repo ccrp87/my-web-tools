@@ -44,6 +44,8 @@ interface DiagramToolbarProps {
   /** Cuenta de Google Drive conectada, o `null` si no hay ninguna. */
   driveAccountEmail: string | null;
   onSwitchDriveAccount: () => void;
+  /** Desconecta la cuenta de Google Drive y retira el permiso. */
+  onDisconnectDriveAccount: () => void;
   isAutoSyncEnabled: boolean;
   onToggleAutoSync: () => void;
   autoSyncState: AutoSyncState;
@@ -151,6 +153,7 @@ export function DiagramToolbar({
   onDisconnectDriveFile,
   driveAccountEmail,
   onSwitchDriveAccount,
+  onDisconnectDriveAccount,
   isAutoSyncEnabled,
   onToggleAutoSync,
   autoSyncState,
@@ -226,6 +229,16 @@ export function DiagramToolbar({
             {driveAccountEmail ? "· Cambiar" : "· Conectar"}
           </span>
         </button>
+        {driveAccountEmail && (
+          <button
+            type="button"
+            onClick={onDisconnectDriveAccount}
+            title="Desconectar la cuenta de Google Drive y retirar el permiso"
+            className="flex h-9 items-center rounded-lg px-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+          >
+            Desconectar
+          </button>
+        )}
 
         <Divider />
 
