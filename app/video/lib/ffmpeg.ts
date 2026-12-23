@@ -1,3 +1,5 @@
+import { getFileExtension } from "./archivos";
+
 const FFMPEG_CORE_VERSION: string = "0.12.10";
 const FFMPEG_CORE_BASE_URL: string = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FFMPEG_CORE_VERSION}/dist/umd`;
 
@@ -18,10 +20,12 @@ interface FFmpegInstance {
     event: "progress",
     callback: (event: { progress: number }) => void,
   ): void;
+  on(event: "log", callback: (event: { message: string }) => void): void;
   off(
     event: "progress",
     callback: (event: { progress: number }) => void,
   ): void;
+  off(event: "log", callback: (event: { message: string }) => void): void;
   load(config: { coreURL: string; wasmURL: string }): Promise<boolean>;
   exec(args: string[]): Promise<number>;
   writeFile(path: string, data: Uint8Array): Promise<boolean>;
@@ -108,3 +112,53 @@ export function getFFmpeg(
 }
 
 export type { FFmpegInstance };
+
+/** Construye los argumentos de FFmpeg a partir de las rutas virtuales de entrada y salida. */
+export type ConstructorArgumentos = (entrada: string, salida: string) => string[];
+
+export interface TrabajoFfmpeg {
+  archivo: File;
+  /** Extensión del archivo de salida, sin punto. */
+  extensionSalida: string;
+  tipoMime: string;
+  argumentos: ConstructorArgumentos;
+}
+
+const LINEAS_REGISTRO: number = 15;
+
+/**
+ * Escribe el archivo en el sistema virtual de FFmpeg, ejecuta el comando y
+ * devuelve la salida como Blob. Limpia siempre los archivos temporales.
+ */
+export async function ejecutarFfmpeg(ffmpeg: FFmpegInstance, trabajo: TrabajoFfmpeg): Promise<Blob> {
+  const { fetchFile } = await import("@ffmpeg/util");
+  const extensionEntrada: string = getFileExtension(trabajo.archivo.name) || "mp4";
+  const entrada: string = `entrada.${extensionEntrada}`;
+  const salida: string = `salida.${trabajo.extensionSalida}`;
+
+  // Últimas líneas del registro de FFmpeg para explicar un fallo en la consola.
+  const registro: string[] = [];
+  const alRegistrar = ({ message }: { message: string }): void => {
+    registro.push(message);
+    if (registro.length > LINEAS_REGISTRO) {
+      registro.shift();
+    }
+  };
+
+  await ffmpeg.writeFile(entrada, await fetchFile(trabajo.archivo));
+  ffmpeg.on("log", alRegistrar);
+  try {
+    const codigo: number = await ffmpeg.exec(trabajo.argumentos(entrada, salida));
+    if (codigo !== 0) {
+      throw new Error(`ffmpeg terminó con código ${codigo}:\n${registro.join("\n")}`);
+    }
+    const datos: Uint8Array | string = await ffmpeg.readFile(salida);
+    // readFile usa un ArrayBuffer normal, no compartido; el cast solo satisface el genérico de BlobPart.
+    const bytes = (typeof datos === "string" ? new TextEncoder().encode(datos) : datos) as Uint8Array<ArrayBuffer>;
+    return new Blob([bytes], { type: trabajo.tipoMime });
+  } finally {
+    ffmpeg.off("log", alRegistrar);
+    await ffmpeg.deleteFile(entrada).catch((): void => {});
+    await ffmpeg.deleteFile(salida).catch((): void => {});
+  }
+}
