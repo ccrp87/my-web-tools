@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { formatFileSize, isLargeVideo } from "../lib/archivos";
-import { getFFmpeg } from "../lib/ffmpeg";
+import { explicarError, getFFmpeg } from "../lib/ffmpeg";
 import type { FFmpegInstance, FFmpegLoadProgress } from "../lib/ffmpeg";
 
 export type EstadoProceso = "vacio" | "listo" | "procesando" | "hecho" | "error";
@@ -176,7 +176,7 @@ export function useProcesoVideo({ usaFfmpeg, videoRef }: OpcionesProceso): Proce
         setEstado("hecho");
       } catch (causa: unknown) {
         console.error("[video] falló el proceso", causa);
-        setError(mensajeError);
+        setError(explicarError(causa) ?? mensajeError);
         setEstado("error");
       } finally {
         (instancia as FFmpegInstance | null)?.off("progress", alProgreso);

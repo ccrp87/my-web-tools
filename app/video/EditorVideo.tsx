@@ -6,6 +6,8 @@ import { BarraOperaciones } from "./components/BarraOperaciones";
 import { BarraVideo } from "./components/BarraVideo";
 import { LienzoVideo } from "./components/LienzoVideo";
 import { PanelOperacion } from "./components/PanelOperacion";
+import { useGrabacion } from "./components/useGrabacion";
+import type { Grabacion } from "./components/useGrabacion";
 import { useProcesoVideo } from "./components/useProcesoVideo";
 import type { ProcesoVideo } from "./components/useProcesoVideo";
 import { useRango } from "./components/useRango";
@@ -21,6 +23,10 @@ import { useConvertir } from "./operaciones/useConvertir";
 import { useFotograma } from "./operaciones/useFotograma";
 import { useGif } from "./operaciones/useGif";
 import { useRecortar } from "./operaciones/useRecortar";
+import { useSubtitulos } from "./operaciones/useSubtitulos";
+import { useTransformar } from "./operaciones/useTransformar";
+import { useUnir } from "./operaciones/useUnir";
+import { useVelocidad } from "./operaciones/useVelocidad";
 
 interface EditorVideoProps {
   /** Enlace a la portada, o `null` si no hay a dónde volver. */
@@ -64,6 +70,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const proceso: ProcesoVideo = useProcesoVideo({ usaFfmpeg: true, videoRef });
   const rango: Rango = useRango(proceso.url, proceso.duracion);
   const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion);
+  const grabacion: Grabacion = useGrabacion({ onListo: proceso.cargar, onError: proceso.rechazar });
   const [idOperacion, setIdOperacion] = useState<IdOperacion>("recortar");
 
   const contexto: ContextoOperacion = { proceso, rango };
@@ -74,6 +81,10 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     fotograma: useFotograma(contexto),
     audio: useAudio(contexto),
     convertir: useConvertir(contexto),
+    velocidad: useVelocidad(contexto),
+    transformar: useTransformar(contexto),
+    unir: useUnir(contexto),
+    subtitulos: useSubtitulos(contexto),
   };
 
   const datos: DatosOperacion =
@@ -113,7 +124,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     if (evento.ctrlKey || evento.metaKey || evento.altKey || enCampoDeTexto(evento.target)) {
       return;
     }
-    const hayVideo: boolean = proceso.url !== null;
+    const hayVideo: boolean = proceso.url !== null && grabacion.estado !== "grabando";
     if (hayVideo && evento.key === " ") {
       if (evento.target instanceof HTMLButtonElement) {
         return;
@@ -150,6 +161,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
         ocupado={procesando}
         hayResultado={proceso.resultado !== null}
         onAbrir={proceso.cargar}
+        onGrabar={grabacion.estado === "inactivo" ? grabacion.iniciar : null}
         onDescargar={descargar}
         onCerrar={proceso.limpiar}
       />
@@ -162,6 +174,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             transporte={transporte}
             rango={datos.usaRango ? rango : null}
             onArchivos={recibirArchivos}
+            grabacion={grabacion}
           />
         </section>
         <aside className="flex min-h-0 flex-col border-t border-black/[.08] bg-background lg:w-72 lg:shrink-0 lg:border-t-0 lg:border-l dark:border-white/[.1]">

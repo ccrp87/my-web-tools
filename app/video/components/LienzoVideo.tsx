@@ -5,7 +5,9 @@ import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcc
 import { CLASE_BOTON, CLASE_BOTON_ICONO } from "./Controles";
 import { IconoVideo } from "./IconoVideo";
 import { LineaTiempo } from "./LineaTiempo";
+import { VistaGrabacion } from "./VistaGrabacion";
 import type { RefObject } from "react";
+import type { FuenteGrabacion, Grabacion } from "./useGrabacion";
 import type { ProcesoVideo } from "./useProcesoVideo";
 import type { Rango } from "./useRango";
 import type { Transporte } from "./useTransporte";
@@ -17,11 +19,16 @@ interface LienzoVideoProps {
   /** Tramo editable de la operación activa, o `null` si no usa tramo. */
   rango: Rango | null;
   onArchivos: (aceptados: File[], rechazados: number) => void;
+  grabacion: Grabacion;
 }
 
 /** Zona central: vista previa del video sobre el fondo del lienzo y la barra de transporte con la línea de tiempo. */
-export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos }: LienzoVideoProps): React.JSX.Element {
+export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos, grabacion }: LienzoVideoProps): React.JSX.Element {
   const ocupado: boolean = proceso.estado === "procesando";
+
+  if (grabacion.estado === "grabando") {
+    return <VistaGrabacion grabacion={grabacion} />;
+  }
 
   if (!proceso.url) {
     return (
@@ -35,6 +42,21 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos }
             descripcionFormatos={DESCRIPCION_FORMATOS_VIDEO}
             multiple={false}
           />
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <span className="text-[12px] text-zinc-500 dark:text-zinc-400">o graba uno:</span>
+            {(["pantalla", "camara"] as const).map((fuente: FuenteGrabacion) => (
+              <button
+                key={fuente}
+                type="button"
+                disabled={grabacion.estado === "pidiendo"}
+                onClick={(): void => void grabacion.iniciar(fuente)}
+                className={CLASE_BOTON}
+              >
+                <IconoVideo nombre="grabar" tamano={14} />
+                {fuente === "pantalla" ? "Pantalla" : "Cámara"}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     );

@@ -5,6 +5,13 @@ import {
   argumentosConversion,
   argumentosGif,
   argumentosRecorte,
+  argumentosSubtitulos,
+  argumentosTransformacion,
+  argumentosUnion,
+  argumentosVelocidad,
+  cadenaAtempo,
+  filtroTransformacion,
+  par,
 } from "./argumentos";
 import { buscarFormato, FORMATOS_AUDIO, FORMATOS_VIDEO, tipoMimeVideoPorExtension } from "./formatos";
 
@@ -82,5 +89,88 @@ describe("formatos", () => {
   it("deduce el tipo MIME por extensión", () => {
     expect(tipoMimeVideoPorExtension("mov")).toBe("video/quicktime");
     expect(tipoMimeVideoPorExtension("raro")).toBe("video/mp4");
+  });
+});
+
+describe("cadenaAtempo", () => {
+  it("usa un solo filtro dentro de 0,5–2", () => {
+    expect(cadenaAtempo(1.5)).toBe("atempo=1.5");
+    expect(cadenaAtempo(0.75)).toBe("atempo=0.75");
+  });
+
+  it("encadena filtros en los extremos", () => {
+    expect(cadenaAtempo(4)).toBe("atempo=2,atempo=2");
+    expect(cadenaAtempo(0.25)).toBe("atempo=0.5,atempo=0.5");
+  });
+});
+
+describe("argumentosVelocidad", () => {
+  it("ajusta video y audio", () => {
+    const args: string[] = argumentosVelocidad("in.mp4", "out.mp4", { factor: 2, conAudio: true });
+    expect(args).toEqual(expect.arrayContaining(["-filter:v", "setpts=PTS/2", "-filter:a", "atempo=2"]));
+    expect(args.at(-1)).toBe("out.mp4");
+  });
+
+  it("quita el audio y limita el factor", () => {
+    const args: string[] = argumentosVelocidad("in.mp4", "out.mp4", { factor: 10, conAudio: false });
+    expect(args).toContain("setpts=PTS/4");
+    expect(args).toContain("-an");
+    expect(args).not.toContain("-filter:a");
+  });
+});
+
+describe("filtroTransformacion", () => {
+  it("combina giro y volteos", () => {
+    expect(filtroTransformacion({ rotacion: 90, voltearHorizontal: false, voltearVertical: false })).toBe("transpose=1");
+    expect(filtroTransformacion({ rotacion: 180, voltearHorizontal: false, voltearVertical: false })).toBe("hflip,vflip");
+    expect(filtroTransformacion({ rotacion: 270, voltearHorizontal: true, voltearVertical: true })).toBe("transpose=2,hflip,vflip");
+  });
+
+  it("devuelve null si no cambia nada", () => {
+    expect(filtroTransformacion({ rotacion: 0, voltearHorizontal: false, voltearVertical: false })).toBeNull();
+  });
+
+  it("argumentosTransformacion añade -vf solo si hay filtro", () => {
+    expect(argumentosTransformacion("a", "b", { rotacion: 90, voltearHorizontal: false, voltearVertical: false })).toContain("-vf");
+    expect(argumentosTransformacion("a", "b", { rotacion: 0, voltearHorizontal: false, voltearVertical: false })).not.toContain("-vf");
+  });
+});
+
+describe("argumentosUnion", () => {
+  it("normaliza cada clip y concatena con audio", () => {
+    const args: string[] = argumentosUnion(["a.mp4", "b.mov"], "out.mp4", { ancho: 1281, alto: 721, conAudio: true });
+    expect(args.slice(0, 4)).toEqual(["-i", "a.mp4", "-i", "b.mov"]);
+    const filtro: string = args[args.indexOf("-filter_complex") + 1];
+    expect(filtro).toContain("[0:v]scale=1280:720:force_original_aspect_ratio=decrease");
+    expect(filtro).toContain("[1:a]aresample=44100");
+    expect(filtro).toContain("[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]");
+    expect(args).toEqual(expect.arrayContaining(["-map", "[v]", "-map", "[a]"]));
+  });
+
+  it("concatena solo video sin audio", () => {
+    const args: string[] = argumentosUnion(["a.mp4", "b.mp4"], "out.mp4", { ancho: 640, alto: 480, conAudio: false });
+    const filtro: string = args[args.indexOf("-filter_complex") + 1];
+    expect(filtro).toContain("[v0][v1]concat=n=2:v=1:a=0[v]");
+    expect(filtro).not.toContain(":a]");
+    expect(args).not.toContain("[a]");
+  });
+
+  it("par redondea hacia abajo a par con mínimo 2", () => {
+    expect(par(721)).toBe(720);
+    expect(par(1)).toBe(2);
+  });
+});
+
+describe("argumentosSubtitulos", () => {
+  it("MKV copia flujos y usa srt", () => {
+    const args: string[] = argumentosSubtitulos("in.mp4", "sub.srt", "out.mkv", { contenedor: "mkv", idioma: "spa" });
+    expect(args.slice(0, 4)).toEqual(["-i", "in.mp4", "-i", "sub.srt"]);
+    expect(args).toEqual(expect.arrayContaining(["-c:v", "copy", "-c:s", "srt", "language=spa"]));
+  });
+
+  it("MP4 recodifica y usa mov_text", () => {
+    const args: string[] = argumentosSubtitulos("in.mov", "sub.vtt", "out.mp4", { contenedor: "mp4", idioma: "eng" });
+    expect(args).toEqual(expect.arrayContaining(["libx264", "-c:s", "mov_text", "language=eng"]));
+    expect(args.at(-1)).toBe("out.mp4");
   });
 });

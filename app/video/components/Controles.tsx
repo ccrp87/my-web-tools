@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 
 /** Controles compactos del editor de video (mismo estilo que los paneles del editor SVG). */
 
@@ -74,5 +75,70 @@ export function Segmentos<T extends string>({
         );
       })}
     </div>
+  );
+}
+
+/** Botón que se queda pulsado (activo/inactivo). */
+export function Interruptor({
+  etiqueta,
+  activo,
+  onCambio,
+  children,
+}: {
+  etiqueta: string;
+  activo: boolean;
+  onCambio: (activo: boolean) => void;
+  children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-pressed={activo}
+      aria-label={etiqueta}
+      title={etiqueta}
+      onClick={(): void => onCambio(!activo)}
+      className={`${CLASE_BOTON} ${activo ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-200" : ""}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Botón que abre el selector de archivos del sistema. */
+export function BotonArchivo({
+  accept,
+  multiple = false,
+  onArchivos,
+  children,
+}: {
+  accept: string;
+  multiple?: boolean;
+  onArchivos: (archivos: File[]) => void;
+  children: ReactNode;
+}): React.JSX.Element {
+  const entradaRef = useRef<HTMLInputElement>(null);
+  const alElegir = (evento: ChangeEvent<HTMLInputElement>): void => {
+    const archivos: File[] = Array.from(evento.target.files ?? []);
+    evento.target.value = "";
+    if (archivos.length > 0) {
+      onArchivos(archivos);
+    }
+  };
+  return (
+    <>
+      <button type="button" onClick={(): void => entradaRef.current?.click()} className={CLASE_BOTON}>
+        {children}
+      </button>
+      <input
+        ref={entradaRef}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="sr-only"
+        onChange={alElegir}
+      />
+    </>
   );
 }

@@ -3,7 +3,9 @@
 ## Objetivo
 Herramienta única para editar los propios videos en el navegador:
 recortar, comprimir, convertir a GIF, capturar fotogramas, extraer el
-audio y cambiar el formato. El archivo nunca sale del equipo.
+audio, cambiar el formato, cambiar la velocidad, girar y voltear, unir
+clips, añadir subtítulos y grabar la pantalla o la cámara. El archivo
+nunca sale del equipo.
 
 ## Ruta
 /video (en el subdominio `video.` se sirve en `/`). Sin subrutas: todas
@@ -12,14 +14,18 @@ las operaciones viven en el mismo editor.
 ## Interfaz (misma distribución que /imagen/editar-svg)
 - Pantalla completa (`data-app-diseno`, `lg:h-dvh`).
 - Barra superior: volver a la portada (se oculta en el subdominio de
-  video), menú «Archivo» (Abrir video…, Descargar resultado, Cerrar
-  video), nombre del archivo, detalle «ancho × alto · duración ·
+  video), menú «Archivo» (Abrir video…, Grabar pantalla…, Grabar
+  cámara…, Descargar resultado, Cerrar video), nombre del archivo, detalle «ancho × alto · duración ·
   tamaño» y selector de tema compacto.
 - Barra vertical de operaciones a la izquierda (horizontal en móvil),
   con la operación activa en índigo.
 - Centro sobre `lienzo-fondo`:
   - Sin video: zona para arrastrar, elegir o pegar (Ctrl+V) un video
-    (MP4, MOV, WEBM, AVI o MKV).
+    (MP4, MOV, WEBM, AVI o MKV), y botones «Pantalla» y «Cámara» para
+    grabar uno.
+  - Grabando: vista en vivo (la cámara en espejo), punto rojo, tiempo
+    transcurrido y botón «Detener». Al detener, la grabación se abre
+    como video `grabacion_AAAA-MM-DD_HH-MM-SS.webm`.
   - Con video: vista previa sin controles nativos (clic = play/pausa)
     y barra de transporte: fotograma anterior/siguiente, play/pausa,
     «tiempo / duración».
@@ -52,12 +58,32 @@ las operaciones viven en el mismo editor.
 | F | Fotograma | PNG o JPG; captura el fotograma del cabezal a resolución original (sin FFmpeg) | PNG/JPG `_fotograma_12.3s` |
 | A | Extraer audio | Formato mp3/wav/m4a/ogg; bitrate 128–320 kbps salvo WAV | Audio |
 | V | Convertir | Formato MP4/WEBM/MOV/AVI | Video |
+| S | Velocidad | 0,25×/0,5×/0,75×/1,5×/2×/4× (muestra la duración final); audio mantener (atempo, sin cambiar el tono) o quitar | MP4 `_2x` |
+| T | Girar y voltear | Giro 0/90/180/270° horario; volteo horizontal y vertical (después del giro). Sin cambios: bloqueado | MP4 `_girado` |
+| U | Unir clips | Lista de clips que van tras el video abierto: añadir, subir, bajar, quitar. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps; audio mantener o quitar. Sin clips: bloqueado | MP4 `_unido` |
+| L | Subtítulos | Archivo SRT/VTT/ASS como pista seleccionable (no quemada); contenedor MKV (copia sin recodificar) o MP4 (H.264 + `mov_text`); idioma español/inglés/portugués/francés | MKV/MP4 `_subtitulado` |
+
+## Grabar
+- MediaRecorder sobre `getDisplayMedia` (pantalla, con audio si el
+  navegador lo da) o `getUserMedia` (cámara y micrófono).
+- Formato preferido `video/webm;codecs=vp8,opus`: FFmpeg.wasm no lee
+  AV1, que Chrome elige por defecto.
+- Dejar de compartir desde el aviso del navegador también detiene.
+- Cancelar el selector de pantalla no muestra error; negar la cámara
+  o no tener cámara sí.
+
+## Errores explicados
+El registro de FFmpeg se analiza para dar un motivo concreto:
+- Códec AV1: el motor no lo lee.
+- Falta la pista de audio: elegir «Quitar» en Audio.
+- Memoria agotada: usar un video más corto o de menor resolución.
+En otro caso se muestra el mensaje genérico de la operación.
 
 ## Atajos (fuera de campos de texto)
 - Espacio: reproducir/pausar.
 - ← / →: fotograma anterior/siguiente.
 - I / O: entrada/salida del tramo en el cabezal (operaciones con tramo).
-- R, C, G, F, A, V: elegir operación.
+- R, C, G, F, A, V, S, T, U, L: elegir operación.
 
 ## Casos límite
 - WebM de MediaRecorder con duración `Infinity`: se fuerza un salto al
@@ -68,7 +94,9 @@ las operaciones viven en el mismo editor.
 - Video sin pista de audio al extraer audio: error explicativo.
 
 ## Criterios de aceptación
-- Las seis operaciones generan un archivo descargable y su vista previa.
+- Las diez operaciones generan un archivo descargable y su vista previa.
+- Una grabación de pantalla o cámara se abre como video y se puede
+  procesar con cualquier operación.
 - Ninguna petición sube el video a un servidor.
 - La interfaz se usa en móvil (columnas apiladas) y en escritorio.
 - `tsc`, `eslint` y las pruebas de `app/video/lib` pasan.

@@ -7,6 +7,7 @@ import { ThemeToggle } from "../../theme/ThemeToggle";
 import { ACCEPT_VIDEO } from "../lib/archivos";
 import { IconoVideo } from "./IconoVideo";
 import type { NombreIconoVideo } from "./IconoVideo";
+import type { FuenteGrabacion } from "./useGrabacion";
 
 interface BarraVideoProps {
   urlVolver: string | null;
@@ -15,6 +16,8 @@ interface BarraVideoProps {
   ocupado: boolean;
   hayResultado: boolean;
   onAbrir: (archivo: File) => void;
+  /** Empieza a grabar; `null` mientras ya se graba. */
+  onGrabar: ((fuente: FuenteGrabacion) => void) | null;
   onDescargar: () => void;
   onCerrar: () => void;
 }
@@ -107,12 +110,15 @@ export function BarraVideo({
   ocupado,
   hayResultado,
   onAbrir,
+  onGrabar,
   onDescargar,
   onCerrar,
 }: BarraVideoProps): React.JSX.Element {
   const refEntrada = useRef<HTMLInputElement>(null);
   const opciones: OpcionMenu[] = [
     { icono: "subir", texto: nombre ? "Abrir otro video…" : "Abrir video…", deshabilitada: false, accion: (): void => refEntrada.current?.click() },
+    { icono: "grabar", texto: "Grabar pantalla…", deshabilitada: onGrabar === null, accion: (): void => onGrabar?.("pantalla") },
+    { icono: "grabar", texto: "Grabar cámara…", deshabilitada: onGrabar === null, accion: (): void => onGrabar?.("camara") },
     { icono: "descargar", texto: "Descargar resultado", deshabilitada: !hayResultado, accion: onDescargar },
     { icono: "cerrar", texto: "Cerrar video", deshabilitada: nombre === null, accion: onCerrar },
   ];

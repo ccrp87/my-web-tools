@@ -113,21 +113,68 @@ export function getFFmpeg(
 
 export type { FFmpegInstance };
 
-/** Construye los argumentos de FFmpeg a partir de las rutas virtuales de entrada y salida. */
-export type ConstructorArgumentos = (entrada: string, salida: string) => string[];
+/**
+ * Construye los argumentos de FFmpeg a partir de las rutas virtuales de
+ * entrada y salida; `adicionales` son las rutas de `TrabajoFfmpeg.adicionales`.
+ */
+export type ConstructorArgumentos = (entrada: string, salida: string, adicionales: readonly string[]) => string[];
 
 export interface TrabajoFfmpeg {
   archivo: File;
+  /** Otros archivos de entrada (clips para unir, subtítulos…), en orden. */
+  adicionales?: readonly File[];
   /** Extensión del archivo de salida, sin punto. */
   extensionSalida: string;
   tipoMime: string;
   argumentos: ConstructorArgumentos;
 }
 
+/** Motivos de fallo reconocibles en el registro de FFmpeg. */
+export type CausaFfmpeg = "av1" | "sin-audio" | "memoria";
+
+const PATRONES_CAUSA: readonly { causa: CausaFfmpeg; patron: RegExp }[] = [
+  { causa: "av1", patron: /\[av1 @|codec av1|libdav1d/i },
+  { causa: "sin-audio", patron: /matches no streams|does not contain any stream/i },
+  { causa: "memoria", patron: /Cannot enlarge memory|out of memory|\bOOM\b/i },
+];
+
+/** Reconoce en una línea del registro un motivo de fallo conocido. */
+export function diagnosticarLinea(linea: string): CausaFfmpeg | null {
+  return PATRONES_CAUSA.find(({ patron }): boolean => patron.test(linea))?.causa ?? null;
+}
+
+/** Fallo de FFmpeg con las últimas líneas de su registro y las causas reconocidas. */
+export class ErrorFfmpeg extends Error {
+  readonly causas: ReadonlySet<CausaFfmpeg>;
+
+  constructor(codigo: number, registro: readonly string[], causas: ReadonlySet<CausaFfmpeg>) {
+    super(`ffmpeg terminó con código ${codigo}:\n${registro.join("\n")}`);
+    this.name = "ErrorFfmpeg";
+    this.causas = causas;
+  }
+}
+
+const MENSAJES_CAUSA: Readonly<Record<CausaFfmpeg, string>> = {
+  av1: "El video usa el códec AV1, que el motor del navegador no puede leer. Conviértelo antes con otra app o grábalo de nuevo.",
+  "sin-audio": "El video no tiene pista de audio. En Audio, elige «Quitar» o usa otro archivo.",
+  memoria: "El navegador se quedó sin memoria. Prueba con un video más corto o de menor resolución.",
+};
+
+/** Mensaje para el usuario según la causa reconocida del fallo, o `null` si no se reconoce. */
+export function explicarError(causa: unknown): string | null {
+  if (!(causa instanceof ErrorFfmpeg)) {
+    return null;
+  }
+  const conocida: CausaFfmpeg | undefined = PATRONES_CAUSA.map(({ causa: id }) => id).find((id: CausaFfmpeg): boolean =>
+    causa.causas.has(id),
+  );
+  return conocida ? MENSAJES_CAUSA[conocida] : null;
+}
+
 const LINEAS_REGISTRO: number = 15;
 
 /**
- * Escribe el archivo en el sistema virtual de FFmpeg, ejecuta el comando y
+ * Escribe los archivos en el sistema virtual de FFmpeg, ejecuta el comando y
  * devuelve la salida como Blob. Limpia siempre los archivos temporales.
  */
 export async function ejecutarFfmpeg(ffmpeg: FFmpegInstance, trabajo: TrabajoFfmpeg): Promise<Blob> {
@@ -135,22 +182,35 @@ export async function ejecutarFfmpeg(ffmpeg: FFmpegInstance, trabajo: TrabajoFfm
   const extensionEntrada: string = getFileExtension(trabajo.archivo.name) || "mp4";
   const entrada: string = `entrada.${extensionEntrada}`;
   const salida: string = `salida.${trabajo.extensionSalida}`;
+  const adicionales: readonly File[] = trabajo.adicionales ?? [];
+  const rutasAdicionales: string[] = adicionales.map(
+    (archivo: File, indice: number): string => `adicional${indice}.${getFileExtension(archivo.name) || "bin"}`,
+  );
 
-  // Últimas líneas del registro de FFmpeg para explicar un fallo en la consola.
+  // Últimas líneas del registro de FFmpeg (para la consola) y causas reconocidas en todo él.
   const registro: string[] = [];
+  const causas: Set<CausaFfmpeg> = new Set<CausaFfmpeg>();
   const alRegistrar = ({ message }: { message: string }): void => {
     registro.push(message);
     if (registro.length > LINEAS_REGISTRO) {
       registro.shift();
     }
+    const causa: CausaFfmpeg | null = diagnosticarLinea(message);
+    if (causa) {
+      causas.add(causa);
+    }
   };
 
-  await ffmpeg.writeFile(entrada, await fetchFile(trabajo.archivo));
+  const temporales: string[] = [entrada, ...rutasAdicionales, salida];
   ffmpeg.on("log", alRegistrar);
   try {
-    const codigo: number = await ffmpeg.exec(trabajo.argumentos(entrada, salida));
+    await ffmpeg.writeFile(entrada, await fetchFile(trabajo.archivo));
+    for (const [indice, archivo] of adicionales.entries()) {
+      await ffmpeg.writeFile(rutasAdicionales[indice], await fetchFile(archivo));
+    }
+    const codigo: number = await ffmpeg.exec(trabajo.argumentos(entrada, salida, rutasAdicionales));
     if (codigo !== 0) {
-      throw new Error(`ffmpeg terminó con código ${codigo}:\n${registro.join("\n")}`);
+      throw new ErrorFfmpeg(codigo, registro, causas);
     }
     const datos: Uint8Array | string = await ffmpeg.readFile(salida);
     // readFile usa un ArrayBuffer normal, no compartido; el cast solo satisface el genérico de BlobPart.
@@ -158,7 +218,8 @@ export async function ejecutarFfmpeg(ffmpeg: FFmpegInstance, trabajo: TrabajoFfm
     return new Blob([bytes], { type: trabajo.tipoMime });
   } finally {
     ffmpeg.off("log", alRegistrar);
-    await ffmpeg.deleteFile(entrada).catch((): void => {});
-    await ffmpeg.deleteFile(salida).catch((): void => {});
+    for (const ruta of temporales) {
+      await ffmpeg.deleteFile(ruta).catch((): void => {});
+    }
   }
 }

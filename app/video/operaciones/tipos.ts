@@ -3,7 +3,7 @@ import type { NombreIconoVideo } from "../components/IconoVideo";
 import type { ProcesadorVideo, ProcesoVideo } from "../components/useProcesoVideo";
 import type { Rango } from "../components/useRango";
 
-export type IdOperacion = "recortar" | "comprimir" | "gif" | "fotograma" | "audio" | "convertir";
+export type IdOperacion = "recortar" | "comprimir" | "gif" | "fotograma" | "audio" | "convertir" | "velocidad" | "transformar" | "unir" | "subtitulos";
 
 /** Datos fijos de una operación: cómo se presenta en la interfaz. */
 export interface DatosOperacion {
