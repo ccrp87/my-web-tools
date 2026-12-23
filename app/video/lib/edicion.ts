@@ -13,6 +13,13 @@ export interface Tramo {
   fin: number;
 }
 
+/** Mueve el tramo entero para que empiece en `nuevoInicio`, sin cambiar su duración ni salirse del video. */
+export function desplazarTramo(tramo: Tramo, nuevoInicio: number, duracion: number): Tramo {
+  const largo: number = Math.max(0, tramo.fin - tramo.inicio);
+  const inicio: number = Math.min(Math.max(0, duracion - largo), Math.max(0, nuevoInicio));
+  return { inicio, fin: inicio + largo };
+}
+
 export interface ClipUnido {
   id: number;
   archivo: File;

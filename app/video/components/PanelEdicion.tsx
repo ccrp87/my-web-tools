@@ -4,12 +4,20 @@ import { AJUSTES_HERRAMIENTA } from "../herramientas/ajustes";
 import type { ContextoHerramienta, DatosHerramienta } from "../herramientas/tipos";
 import { formatearTiempoPreciso } from "../lib/archivos";
 import type { Cambio } from "../lib/edicion";
-import { CLASE_BOTON_ICONO, Seccion } from "./Controles";
+import { CLASE_BOTON, CLASE_BOTON_ICONO, Seccion } from "./Controles";
 import { IconoVideo } from "./IconoVideo";
 import { OpcionesExportacion } from "./OpcionesExportacion";
 import { BarraProgreso, CLASE_PRIMARIO, ResultadoExportacion } from "./ResultadoExportacion";
 import type { Exportacion } from "./useExportacion";
 import type { ProcesoVideo } from "./useProcesoVideo";
+
+/** Botones de deshacer y rehacer del panel. */
+export interface ControlesHistorial {
+  puedeDeshacer: boolean;
+  puedeRehacer: boolean;
+  deshacer: () => void;
+  rehacer: () => void;
+}
 
 interface PanelEdicionProps {
   herramienta: DatosHerramienta;
@@ -20,6 +28,7 @@ interface PanelEdicionProps {
   exportacion: Exportacion;
   proceso: ProcesoVideo;
   onDeshacer: (cambio: Cambio) => void;
+  historial: ControlesHistorial;
   onExportar: () => void;
   onDescargar: () => void;
 }
@@ -102,6 +111,7 @@ export function PanelEdicion({
   exportacion,
   proceso,
   onDeshacer,
+  historial,
   onExportar,
   onDescargar,
 }: PanelEdicionProps): React.JSX.Element {
@@ -126,6 +136,26 @@ export function PanelEdicion({
             <Ajustes {...contexto} />
           </Seccion>
           <Seccion titulo="Cambios">
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={!historial.puedeDeshacer}
+                onClick={historial.deshacer}
+                title="Deshacer el último paso (Ctrl+Z)"
+                className={`${CLASE_BOTON} flex-1`}
+              >
+                <span aria-hidden="true">↶</span> Deshacer
+              </button>
+              <button
+                type="button"
+                disabled={!historial.puedeRehacer}
+                onClick={historial.rehacer}
+                title="Rehacer (Ctrl+Y o Ctrl+Mayús+Z)"
+                className={`${CLASE_BOTON} flex-1`}
+              >
+                Rehacer <span aria-hidden="true">↷</span>
+              </button>
+            </div>
             <ListaCambios cambios={cambios} duracionFinal={duracionFinal} deshabilitada={procesando} onDeshacer={onDeshacer} />
           </Seccion>
           <Seccion titulo="Exportar">
