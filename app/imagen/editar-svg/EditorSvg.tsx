@@ -29,6 +29,8 @@ import { pasoRejillaInicial } from "../lib/svgAjuste";
 import { aplicarCombinacion, combinarTrazados, etiquetaCombinable, prepararCombinacion } from "../lib/svgBuscatrazos";
 import type { Combinacion, OperacionTrazados } from "../lib/svgBuscatrazos";
 import { escribirEfectos } from "../lib/svgFiltros";
+import { matricesDeRepeticion, repetirElementos } from "../lib/svgRepetir";
+import type { ElementoEnPantalla, OpcionesRepeticion } from "../lib/svgRepetir";
 import type { Efectos } from "../lib/svgFiltros";
 import { crearMascara, puedeEnmascararCon, quitarMascara } from "../lib/svgMascaras";
 import type { TipoMascara } from "../lib/svgMascaras";
@@ -97,6 +99,8 @@ import { PanelCapas } from "./PanelCapas";
 import { MenuContextual } from "./MenuContextual";
 import type { GruposMenu, OpcionMenu } from "./MenuContextual";
 import { PanelEfectos } from "./PanelEfectos";
+import { PanelRepetir } from "./PanelRepetir";
+import type { Pivote } from "./PanelRepetir";
 import { PanelSeleccion } from "./PanelSeleccion";
 import type { AccionesNodo, AccionNodo } from "./PanelSeleccion";
 import { PanelTransformar } from "./PanelTransformar";
@@ -650,6 +654,38 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
     moverEnPantalla(geometrias.map(({ ruta, padre }: GeometriaElemento) => ({ ruta, padre, matriz: comun })));
   };
 
+  /** Copias giradas o reflejadas alrededor del pivote; quedan elegidas las copias. */
+  const repetirSeleccion = (opciones: OpcionesRepeticion, pivote: Pivote): void => {
+    const geometrias: GeometriaElemento[] = medirSeleccion();
+    const documentoPantalla: Matriz | null | undefined = lienzoRef.current?.documento();
+    let centro: Punto | null = null;
+    if (pivote.tipo === "punto") {
+      centro = documentoPantalla ? aplicar(documentoPantalla, { x: pivote.x, y: pivote.y }) : null;
+    } else {
+      const caja: Rect | null | undefined =
+        pivote.tipo === "dibujo"
+          ? lienzoRef.current?.cajaDocumento()
+          : unirCajas(geometrias.map((geometria: GeometriaElemento) => geometria.caja));
+      centro = caja ? { x: caja.x + caja.ancho / 2, y: caja.y + caja.alto / 2 } : null;
+    }
+    const matrices: Matriz[] = centro ? matricesDeRepeticion(opciones, centro) : [];
+    if (geometrias.length === 0 || matrices.length === 0) {
+      return;
+    }
+    editarYSeleccionar((raiz: Element): string[] =>
+      repetirElementos(
+        raiz,
+        geometrias
+          .map(({ ruta, padre }: GeometriaElemento): ElementoEnPantalla | null => {
+            const elemento: Element | null = elementoEnRuta(raiz, ruta);
+            return elemento ? { elemento, padre } : null;
+          })
+          .filter((elemento: ElementoEnPantalla | null): elemento is ElementoEnPantalla => elemento !== null),
+        matrices,
+      ),
+    );
+  };
+
   const voltear = (eje: EjeVolteo): void => transformarSeleccion((caja: Rect): Matriz => matrizVolteo(caja, eje));
 
   const cambiarMedida = (campo: CampoMedida, valor: number, proporcional: boolean): void => {
@@ -1134,6 +1170,11 @@ function EditorSvgCliente({ urlVolver }: EditorSvgProps): React.JSX.Element {
               vectorizando={vectorizando}
               onVectorizar={(colores: number): void => void vectorizarSeleccion(colores)}
             />
+          </Seccion>
+        )}
+        {medidas && herramienta !== "nodos" && (
+          <Seccion titulo="Repetir alrededor de un punto">
+            <PanelRepetir onRepetir={repetirSeleccion} />
           </Seccion>
         )}
         <Seccion titulo={herramienta === "nodos" ? "Nodos y apariencia" : "Apariencia"}>

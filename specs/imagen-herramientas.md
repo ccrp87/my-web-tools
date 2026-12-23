@@ -305,6 +305,15 @@ desplaza.
     selección: pegar y seleccionar todo. Cortar, copiar y pegar usan el
     portapapeles del navegador; si no lo permite se avisa y se sugiere el
     atajo. Se cierra con Escape, al pulsar fuera, al desplazar o al elegir.
+24. Repetir alrededor de un punto (sección con algo seleccionado, fuera de
+    la herramienta de nodos): «Girar» crea N copias (1–360), cada una girada
+    el ángulo indicado respecto a la anterior; el botón «360°» reparte las
+    copias más el original en una vuelta. «Reflejar» crea una copia volteada
+    en un eje vertical u horizontal que pasa por el punto. El punto puede
+    ser el centro de la selección, el centro del dibujo o unas coordenadas
+    X/Y del dibujo. Las copias van justo encima de su original, sin `id`
+    (ni en sus hijos) para no repetirlos, quedan elegidas y entran en
+    deshacer.
 
 ## Casos límite
 - Archivos que no son JPG, PNG o WEBP → se ignoran con aviso.

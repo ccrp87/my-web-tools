@@ -16,7 +16,7 @@ export type AppConVersion =
 
 export const VERSIONES_APPS: Readonly<Record<AppConVersion, string>> = {
   dbml: "1.0.0",
-  imagen: "1.18.0",
+  imagen: "1.19.0",
   masbarato: "1.0.0",
   mermaid: "1.0.0",
   pizarra: "1.0.0",
