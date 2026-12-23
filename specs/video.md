@@ -31,13 +31,24 @@ las operaciones viven en el mismo editor.
     «tiempo / duración».
   - Línea de tiempo: cabezal siempre visible; clic o arrastre para
     saltar. Si la operación usa tramo, aparecen dos asas (entrada y
-    salida), se atenúa lo que queda fuera y hay botones «Entrada (I)»,
-    «Salida (O)» y «Ver tramo». Las asas se mueven con ← y → (0,5 s).
+    salida), el tramo que se conserva se resalta en amarillo, se atenúa
+    lo que queda fuera y hay botones «Entrada (I)», «Salida (O)» y «Ver
+    tramo». Las asas se mueven con ← y → (0,5 s).
 - Panel derecho: nombre de la operación, avisos y errores, sección
   «Ajustes» y sección «Exportar» (progreso de descarga de FFmpeg,
   progreso de la operación, motivo de bloqueo, botón principal, vista
   previa del resultado, tamaños «original → resultado» y botón de
   descarga).
+
+## Tramo en el panel (Recortar y A GIF)
+- Campos «Inicio» y «Fin» editables (`m:ss.d` o segundos, con punto o
+  coma; se aplican con Enter o al salir; Escape descarta) y botón
+  «Cabezal» junto a cada uno (= I / O).
+- Debajo: «Duración: X de Y» y qué se hace con la parte resaltada.
+- «Volver al video entero» cuando el tramo no cubre todo el video.
+- Recortar se bloquea mientras el tramo sea el video entero, con el
+  motivo: cómo marcar entrada y salida.
+- Cambiar el tramo, desde donde sea, descarta el resultado anterior.
 
 ## Base común
 - FFmpeg.wasm (@ffmpeg/ffmpeg, núcleo monohilo: no requiere COOP/COEP)

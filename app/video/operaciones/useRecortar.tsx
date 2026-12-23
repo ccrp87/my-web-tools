@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AjusteTramo, tramoEsCompleto } from "../components/AjusteTramo";
 import { Ajuste, Segmentos } from "../components/Controles";
 import type { OpcionSegmento } from "../components/Controles";
 import type { ContextoProceso, ResultadoVideo } from "../components/useProcesoVideo";
@@ -16,7 +17,7 @@ const PRECISIONES: readonly OpcionSegmento<PrecisionRecorte>[] = [
   { id: "rapido", etiqueta: "Rápido" },
 ];
 
-export function useRecortar({ proceso, rango }: ContextoOperacion): ConfiguracionOperacion {
+export function useRecortar({ proceso, rango, leerCabezal }: ContextoOperacion): ConfiguracionOperacion {
   const [precision, setPrecision] = useState<PrecisionRecorte>("exacto");
 
   const procesador = async ({ archivo, obtenerFfmpeg }: ContextoProceso): Promise<ResultadoVideo> => {
@@ -33,9 +34,19 @@ export function useRecortar({ proceso, rango }: ContextoOperacion): Configuracio
 
   return {
     procesador,
-    motivoBloqueo: rango.valido ? null : "El fin del tramo debe ser posterior al inicio.",
+    motivoBloqueo: !rango.valido
+      ? "El fin del tramo debe ser posterior al inicio."
+      : tramoEsCompleto(rango, proceso.duracion)
+        ? "Marca qué parte conservar: lleva el cabezal al inicio y pulsa I, luego al final y pulsa O. También puedes arrastrar las asas amarillas."
+        : null,
     ajustes: (
       <>
+        <AjusteTramo
+          rango={rango}
+          duracion={proceso.duracion}
+          leerCabezal={leerCabezal}
+          explicacion="Se conserva solo la parte resaltada en amarillo; el resto se descarta."
+        />
         <Ajuste
           titulo="Precisión del corte"
           nota={
@@ -54,9 +65,6 @@ export function useRecortar({ proceso, rango }: ContextoOperacion): Configuracio
             }}
           />
         </Ajuste>
-        <p className="text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
-          Elige el tramo en la línea de tiempo: arrastra las asas o usa I (entrada) y O (salida) en el cabezal.
-        </p>
       </>
     ),
   };

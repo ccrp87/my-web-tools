@@ -23,6 +23,8 @@ export interface DatosOperacion {
 export interface ContextoOperacion {
   proceso: ProcesoVideo;
   rango: Rango;
+  /** Posición actual del cabezal en segundos (leer solo en eventos, no al renderizar). */
+  leerCabezal: () => number;
 }
 
 /** Lo que aporta cada operación según sus ajustes actuales. */

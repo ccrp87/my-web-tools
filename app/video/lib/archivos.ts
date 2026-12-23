@@ -67,3 +67,21 @@ export function formatearTiempoPreciso(segundos: number): string {
 
 export const ACCEPT_VIDEO: string = `video/*,${ACCEPTED_VIDEO_EXTENSIONS.join(",")}`;
 export const DESCRIPCION_FORMATOS_VIDEO: string = "MP4, MOV, WEBM, AVI o MKV";
+
+/**
+ * Lee un tiempo escrito por el usuario: segundos ("12.5" o "12,5") o
+ * minutos y segundos ("1:02.5"). Devuelve `null` si no es válido.
+ */
+export function leerTiempo(texto: string): number | null {
+  const limpio: string = texto.trim().replace(",", ".");
+  const coincidencia: RegExpMatchArray | null = limpio.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);
+  if (!coincidencia) {
+    return null;
+  }
+  const minutos: number = coincidencia[1] ? Number(coincidencia[1]) : 0;
+  const segundos: number = Number(coincidencia[2]);
+  if (coincidencia[1] && segundos >= 60) {
+    return null;
+  }
+  return minutos * 60 + segundos;
+}

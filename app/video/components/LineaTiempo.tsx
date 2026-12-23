@@ -127,7 +127,7 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
             <div className="pointer-events-none absolute inset-y-0 left-0 rounded-l-md bg-zinc-900/45" style={{ width: `${pInicio}%` }} />
             <div className="pointer-events-none absolute inset-y-0 right-0 rounded-r-md bg-zinc-900/45" style={{ width: `${100 - pFin}%` }} />
             <div
-              className="pointer-events-none absolute inset-y-0 border-y-2 border-amber-400"
+              className="pointer-events-none absolute inset-y-0 border-y-2 border-amber-400 bg-amber-300/20"
               style={{ left: `${pInicio}%`, width: `${Math.max(0, pFin - pInicio)}%` }}
             />
             {asa("inicio", rango.inicio, "Entrada del tramo")}
