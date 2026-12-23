@@ -11,6 +11,8 @@ import { useEdicion } from "./components/useEdicion";
 import type { EstadoEdicion } from "./components/useEdicion";
 import { useExportacion } from "./components/useExportacion";
 import { useHistorial } from "./components/useHistorial";
+import { useProyectoGuardado } from "./components/useProyectoGuardado";
+import type { ProyectoGuardado, ProyectoRecuperado } from "./components/useProyectoGuardado";
 import type { Historial } from "./components/useHistorial";
 import type { Exportacion } from "./components/useExportacion";
 import { useGrabacion } from "./components/useGrabacion";
@@ -112,6 +114,25 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
       rangoBase.fijar(inicio, fin);
       proceso.invalidar();
     },
+  };
+  // Recargar la página no pierde el trabajo: el proyecto vive en IndexedDB.
+  const recuperar = (recuperado: ProyectoRecuperado): void => {
+    const clave: string = proceso.cargar(recuperado.archivo);
+    estadoBase.restaurar(clave, recuperado.edicion);
+    rangoBase.restaurar(clave, recuperado.inicio, recuperado.fin);
+    setIdHerramienta(recuperado.herramienta);
+  };
+  const guardado: ProyectoGuardado = useProyectoGuardado({
+    archivo: proceso.archivo,
+    edicion: estadoBase.edicion,
+    inicio: rangoBase.inicio,
+    fin: rangoBase.fin,
+    herramienta: idHerramienta,
+    onRecuperar: recuperar,
+  });
+  const cerrar = (): void => {
+    guardado.olvidar();
+    proceso.limpiar();
   };
   const grabacion: Grabacion = useGrabacion({ onListo: proceso.cargar, onError: proceso.rechazar });
   const exportacion: Exportacion = useExportacion(
@@ -227,7 +248,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
         onAbrir={proceso.cargar}
         onGrabar={grabacion.estado === "inactivo" ? grabacion.iniciar : null}
         onDescargar={descargar}
-        onCerrar={proceso.limpiar}
+        onCerrar={cerrar}
       />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <BarraHerramientas
@@ -255,6 +276,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             duracionFinal={duracionFinal(tramoEfectivo, estado.edicion)}
             exportacion={exportacion}
             proceso={proceso}
+            avisoGuardado={guardado.aviso}
             onDeshacer={deshacer}
             historial={{
               puedeDeshacer: historial.puedeDeshacer,

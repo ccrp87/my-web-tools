@@ -27,14 +27,17 @@ interface PanelEdicionProps {
   duracionFinal: number;
   exportacion: Exportacion;
   proceso: ProcesoVideo;
+  /** Aviso si el proyecto no se pudo guardar en el navegador. */
+  avisoGuardado: string | null;
   onDeshacer: (cambio: Cambio) => void;
   historial: ControlesHistorial;
   onExportar: () => void;
   onDescargar: () => void;
 }
 
-function Avisos({ proceso }: { proceso: ProcesoVideo }): React.JSX.Element | null {
-  if (!proceso.error && !proceso.aviso) {
+function Avisos({ proceso, avisoGuardado }: { proceso: ProcesoVideo; avisoGuardado: string | null }): React.JSX.Element | null {
+  const avisos: string[] = [proceso.aviso, avisoGuardado].filter((texto: string | null): texto is string => texto !== null);
+  if (!proceso.error && avisos.length === 0) {
     return null;
   }
   return (
@@ -44,11 +47,11 @@ function Avisos({ proceso }: { proceso: ProcesoVideo }): React.JSX.Element | nul
           {proceso.error}
         </p>
       )}
-      {proceso.aviso && (
-        <p className="rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-4 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-          {proceso.aviso}
+      {avisos.map((texto: string) => (
+        <p key={texto} className="rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-4 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          {texto}
         </p>
-      )}
+      ))}
     </div>
   );
 }
@@ -110,6 +113,7 @@ export function PanelEdicion({
   duracionFinal,
   exportacion,
   proceso,
+  avisoGuardado,
   onDeshacer,
   historial,
   onExportar,
@@ -130,7 +134,7 @@ export function PanelEdicion({
         </kbd>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Avisos proceso={proceso} />
+        <Avisos proceso={proceso} avisoGuardado={avisoGuardado} />
         <fieldset disabled={procesando || sinVideo} className="min-w-0 disabled:opacity-60">
           <Seccion titulo="Ajustes">
             <Ajustes {...contexto} />

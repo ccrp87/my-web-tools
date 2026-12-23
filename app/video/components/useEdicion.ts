@@ -11,6 +11,8 @@ export interface EstadoEdicion {
   /** Cambio a partir del valor más reciente (para tareas asíncronas). */
   actualizar: (transformar: (actual: Edicion) => Edicion) => void;
   restablecer: (id: Exclude<IdCambio, "tramo">) => void;
+  /** Recupera una edición guardada para el video con esa clave (al recargar la página). */
+  restaurar: (claveVideo: string, edicion: Edicion) => void;
 }
 
 interface EdicionGuardada {
@@ -51,5 +53,9 @@ export function useEdicion(clave: string | null, alCambiar: () => void): EstadoE
     [actualizar],
   );
 
-  return { edicion, cambiar, actualizar, restablecer };
+  const restaurar = useCallback((claveVideo: string, recuperada: Edicion): void => {
+    setGuardada({ clave: claveVideo, edicion: recuperada });
+  }, []);
+
+  return { edicion, cambiar, actualizar, restablecer, restaurar };
 }

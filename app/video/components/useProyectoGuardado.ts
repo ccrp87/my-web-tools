@@ -1,0 +1,137 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { IdHerramienta } from "../herramientas/tipos";
+import type { ClipUnido, Edicion } from "../lib/edicion";
+import { borrarProyecto, guardarRegistro, leerRegistro } from "../lib/proyectoGuardado";
+
+/** Espera tras el último ajuste antes de guardar el estado. */
+const ESPERA_GUARDADO_MS: number = 400;
+
+const AVISO_SIN_ESPACIO: string =
+  "No se pudo guardar el proyecto en el navegador (falta espacio o está bloqueado): si recargas la página se perderá.";
+
+/** Estado ligero que se guarda en cada ajuste; los archivos van en registros aparte. */
+interface EstadoGuardado {
+  edicion: Omit<Edicion, "clips">;
+  inicio: number;
+  fin: number;
+  herramienta: IdHerramienta;
+}
+
+/** Proyecto recuperado al abrir la página. */
+export interface ProyectoRecuperado {
+  archivo: File;
+  edicion: Edicion;
+  inicio: number;
+  fin: number;
+  herramienta: IdHerramienta;
+}
+
+interface OpcionesProyecto {
+  archivo: File | null;
+  edicion: Edicion;
+  inicio: number;
+  fin: number;
+  herramienta: IdHerramienta;
+  /** Se llama una vez, al abrir la página, si había un proyecto guardado y aún no se abrió otro video. */
+  onRecuperar: (proyecto: ProyectoRecuperado) => void;
+}
+
+export interface ProyectoGuardado {
+  /** Motivo por el que no se pudo guardar, o `null`. */
+  aviso: string | null;
+  /** Olvida el proyecto guardado (al cerrar el video). */
+  olvidar: () => void;
+}
+
+async function leerProyecto(): Promise<ProyectoRecuperado | null> {
+  const archivo: File | undefined = await leerRegistro<File>("video");
+  const estado: EstadoGuardado | undefined = await leerRegistro<EstadoGuardado>("estado");
+  if (!archivo || !estado) {
+    return null;
+  }
+  const clips: readonly ClipUnido[] = (await leerRegistro<readonly ClipUnido[]>("clips")) ?? [];
+  return { archivo, edicion: { ...estado.edicion, clips }, inicio: estado.inicio, fin: estado.fin, herramienta: estado.herramienta };
+}
+
+/**
+ * Guarda en IndexedDB el video abierto, sus clips y la edición, y los
+ * recupera al recargar la página. El video y los clips solo se escriben
+ * cuando cambian; el resto del estado, poco después de cada ajuste.
+ */
+export function useProyectoGuardado({ archivo, edicion, inicio, fin, herramienta, onRecuperar }: OpcionesProyecto): ProyectoGuardado {
+  const [aviso, setAviso] = useState<string | null>(null);
+  // Archivos ya presentes en la base: no se vuelven a escribir.
+  const refVideoGuardado = useRef<File | null>(null);
+  const refClipsGuardados = useRef<readonly ClipUnido[] | null>(null);
+  const refArchivo = useRef<File | null>(archivo);
+  const refRecuperar = useRef<(proyecto: ProyectoRecuperado) => void>(onRecuperar);
+
+  useEffect(() => {
+    refArchivo.current = archivo;
+    refRecuperar.current = onRecuperar;
+  });
+
+  useEffect(() => {
+    let vigente: boolean = true;
+    leerProyecto()
+      .then((proyecto: ProyectoRecuperado | null): void => {
+        // Si el usuario abrió otro video mientras se leía, ese manda.
+        if (vigente && proyecto && refArchivo.current === null) {
+          refVideoGuardado.current = proyecto.archivo;
+          refClipsGuardados.current = proyecto.edicion.clips;
+          refRecuperar.current(proyecto);
+        }
+      })
+      .catch((causa: unknown): void => console.warn("[video] no se pudo leer el proyecto guardado", causa));
+    return (): void => {
+      vigente = false;
+    };
+  }, []);
+
+  const fallo = useCallback((causa: unknown): void => {
+    console.warn("[video] no se pudo guardar el proyecto", causa);
+    setAviso(AVISO_SIN_ESPACIO);
+  }, []);
+
+  useEffect(() => {
+    if (archivo === null || refVideoGuardado.current === archivo) {
+      return;
+    }
+    refVideoGuardado.current = archivo;
+    guardarRegistro("video", archivo).catch(fallo);
+  }, [archivo, fallo]);
+
+  const { clips, ...resto } = edicion;
+  useEffect(() => {
+    if (archivo === null || refClipsGuardados.current === clips) {
+      return;
+    }
+    refClipsGuardados.current = clips;
+    guardarRegistro("clips", clips).catch(fallo);
+  }, [archivo, clips, fallo]);
+
+  const estado: EstadoGuardado = { edicion: resto, inicio, fin, herramienta };
+  const serializado: string = JSON.stringify(estado);
+  useEffect(() => {
+    if (archivo === null) {
+      return;
+    }
+    const temporizador: number = window.setTimeout((): void => {
+      guardarRegistro("estado", JSON.parse(serializado) as EstadoGuardado)
+        .then((): void => setAviso(null))
+        .catch(fallo);
+    }, ESPERA_GUARDADO_MS);
+    return (): void => window.clearTimeout(temporizador);
+  }, [archivo, serializado, fallo]);
+
+  const olvidar = (): void => {
+    refVideoGuardado.current = null;
+    refClipsGuardados.current = null;
+    setAviso(null);
+    borrarProyecto().catch((causa: unknown): void => console.warn("[video] no se pudo borrar el proyecto guardado", causa));
+  };
+
+  return { aviso, olvidar };
+}

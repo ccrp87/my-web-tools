@@ -7,6 +7,8 @@ export interface Rango {
   fin: number;
   valido: boolean;
   fijar: (inicio: number, fin: number) => void;
+  /** Recupera un rango guardado para el video con esa clave (al recargar la página). */
+  restaurar: (claveVideo: string, inicio: number, fin: number) => void;
 }
 
 interface RangoGuardado {
@@ -37,5 +39,9 @@ export function useRango(clave: string | null, duracion: number, duracionMaximaI
     [clave],
   );
 
-  return { inicio, fin, valido: fin > inicio, fijar };
+  const restaurar = useCallback((claveVideo: string, nuevoInicio: number, nuevoFin: number): void => {
+    setGuardado({ clave: claveVideo, inicio: nuevoInicio, fin: nuevoFin });
+  }, []);
+
+  return { inicio, fin, valido: fin > inicio, fijar, restaurar };
 }

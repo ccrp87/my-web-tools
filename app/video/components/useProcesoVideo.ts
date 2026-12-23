@@ -41,7 +41,8 @@ export interface ProcesoVideo {
   resultado: ResultadoListo | null;
   error: string | null;
   aviso: string | null;
-  cargar: (archivo: File) => void;
+  /** Abre un video y devuelve su URL de objeto, que identifica la sesión de edición. */
+  cargar: (archivo: File) => string;
   rechazar: (mensaje: string) => void;
   fijarDuracion: (duracion: number) => void;
   /** Descarta el resultado cuando cambian los ajustes. */
@@ -116,7 +117,7 @@ export function useProcesoVideo({ usaFfmpeg, videoRef }: OpcionesProceso): Proce
   }, [soltarUrl, soltarResultado]);
 
   const cargar = useCallback(
-    (nuevo: File): void => {
+    (nuevo: File): string => {
       limpiar();
       const nuevaUrl: string = URL.createObjectURL(nuevo);
       refUrl.current = nuevaUrl;
@@ -133,6 +134,7 @@ export function useProcesoVideo({ usaFfmpeg, videoRef }: OpcionesProceso): Proce
           console.error("[video] no se pudo precargar FFmpeg", causa);
         });
       }
+      return nuevaUrl;
     },
     [limpiar, usaFfmpeg, cargarFfmpeg],
   );
