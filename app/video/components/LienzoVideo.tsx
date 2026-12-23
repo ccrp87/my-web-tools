@@ -78,7 +78,7 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, onArchivos, 
           className="max-h-full max-w-full cursor-pointer rounded-sm bg-black shadow-lg"
         />
       </div>
-      <div className="shrink-0 border-t border-black/[.08] bg-background px-2 pt-1.5 pb-2 dark:border-white/[.1]">
+      <div className="shrink-0 border-t border-black/[.08] bg-background px-2 pt-1.5 pb-6 dark:border-white/[.1]">
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"

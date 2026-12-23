@@ -68,12 +68,20 @@ function detalleVideo(proceso: ProcesoVideo, transporte: Transporte): string | n
 export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const proceso: ProcesoVideo = useProcesoVideo({ usaFfmpeg: true, videoRef });
-  const rango: Rango = useRango(proceso.url, proceso.duracion);
+  const rangoBase: Rango = useRango(proceso.url, proceso.duracion);
   const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion);
+  // Mover el tramo descarta el resultado anterior, venga de las asas, del panel o de I/O.
+  const rango: Rango = {
+    ...rangoBase,
+    fijar: (inicio: number, fin: number): void => {
+      rangoBase.fijar(inicio, fin);
+      proceso.invalidar();
+    },
+  };
   const grabacion: Grabacion = useGrabacion({ onListo: proceso.cargar, onError: proceso.rechazar });
   const [idOperacion, setIdOperacion] = useState<IdOperacion>("recortar");
 
-  const contexto: ContextoOperacion = { proceso, rango };
+  const contexto: ContextoOperacion = { proceso, rango, leerCabezal: transporte.leerTiempo };
   const configuraciones: Record<IdOperacion, ConfiguracionOperacion> = {
     recortar: useRecortar(contexto),
     comprimir: useComprimir(contexto),

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AjusteTramo } from "../components/AjusteTramo";
 import { Ajuste, Segmentos } from "../components/Controles";
 import type { OpcionSegmento } from "../components/Controles";
 import type { ContextoProceso, ResultadoVideo } from "../components/useProcesoVideo";
@@ -28,7 +29,7 @@ const ANCHOS: readonly OpcionSegmento<Ancho>[] = [
   { id: "original", etiqueta: "Original" },
 ];
 
-export function useGif({ proceso, rango }: ContextoOperacion): ConfiguracionOperacion {
+export function useGif({ proceso, rango, leerCabezal }: ContextoOperacion): ConfiguracionOperacion {
   const [fps, setFps] = useState<Fps>("15");
   const [ancho, setAncho] = useState<Ancho>("480");
 
@@ -60,6 +61,12 @@ export function useGif({ proceso, rango }: ContextoOperacion): ConfiguracionOper
     motivoBloqueo,
     ajustes: (
       <>
+        <AjusteTramo
+          rango={rango}
+          duracion={proceso.duracion}
+          leerCabezal={leerCabezal}
+          explicacion={`El GIF usa solo la parte resaltada en amarillo (máximo ${DURACION_MAXIMA_GIF_SEGUNDOS} s) y se repite en bucle.`}
+        />
         <Ajuste titulo="Fotogramas por segundo" nota="Más fotogramas: movimiento más suave y archivo más pesado.">
           <Segmentos
             etiqueta="Fotogramas por segundo"
@@ -82,9 +89,6 @@ export function useGif({ proceso, rango }: ContextoOperacion): ConfiguracionOper
             }}
           />
         </Ajuste>
-        <p className="text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
-          Elige el tramo en la línea de tiempo (máximo {DURACION_MAXIMA_GIF_SEGUNDOS} s). El GIF se repite en bucle.
-        </p>
       </>
     ),
   };
