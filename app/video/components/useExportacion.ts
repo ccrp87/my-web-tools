@@ -3,7 +3,10 @@
 import { volumenesRelativos } from "../lib/efectos";
 import { useState } from "react";
 import { buildOutputFileName, formatearTiempoPreciso, getFileExtension } from "../lib/archivos";
-import { colocarPistas, duracionFinal, duracionesClips, piezasEdicion, soloTramo } from "../lib/edicion";
+import { par } from "../lib/argumentos";
+import { cajaArchivo, intervaloEnResultado, marcoGirado } from "../lib/capas";
+import type { CapaColocada } from "../lib/capas";
+import { colocarPistas, duracionFinal, duracionesClips, piezasEdicion, segundoEnResultado, soloTramo } from "../lib/edicion";
 import type { Edicion, Tramo } from "../lib/edicion";
 import { argumentosExportacion, datosContenedor } from "../lib/exportacion";
 import type {
@@ -21,6 +24,8 @@ import type { TipoFotograma } from "../lib/fotograma";
 import { ajustarSubtitulos, escribirSrt } from "../lib/subtitulos";
 import type { Cue } from "../lib/subtitulos";
 import { mapearSubtitulos } from "../lib/piezas";
+import { renderizarImagen, renderizarTexto } from "../lib/renderCapas";
+import type { ImagenRenderizada } from "../lib/renderCapas";
 import type { Pieza } from "../lib/piezas";
 import type { Dimensiones } from "./useTransporte";
 import type { ContextoProceso, ProcesadorVideo, ResultadoVideo } from "./useProcesoVideo";
@@ -72,6 +77,50 @@ export interface Exportacion {
   /** Texto del botón: «Exportar MP4». */
   accion: string;
   procesador: ProcesadorVideo;
+}
+
+/** Capas listas para FFmpeg: sus archivos (PNG o video) y dónde y cuándo se superponen. */
+interface CapasPreparadas {
+  archivos: File[];
+  colocadas: CapaColocada[];
+}
+
+/**
+ * Renderiza el texto y las imágenes como PNG del tamaño final y calcula la
+ * caja y el intervalo de cada capa en el resultado. Omite las que no llegan a
+ * verse (caen en partes eliminadas o fuera del tramo) y los textos vacíos.
+ */
+async function prepararCapas(edicion: Edicion, tramo: Tramo, base: Dimensiones): Promise<CapasPreparadas> {
+  // Con clips el principal se encaja a un tamaño par; sin ellos conserva el suyo.
+  const ancho: number = edicion.clips.length > 0 ? par(base.ancho) : base.ancho;
+  const alto: number = edicion.clips.length > 0 ? par(base.alto) : base.alto;
+  const marco: { ancho: number; alto: number } = marcoGirado(ancho, alto, edicion.rotacion);
+  const aResultado = (segundo: number): number => segundoEnResultado(tramo, edicion, segundo);
+  const preparadas: CapasPreparadas = { archivos: [], colocadas: [] };
+  for (const [indice, capa] of edicion.capas.entries()) {
+    const intervalo: { inicio: number; fin: number } | null = intervaloEnResultado(capa, aResultado);
+    if (!intervalo || (capa.tipo === "texto" && capa.texto.trim() === "")) {
+      continue;
+    }
+    const nombre: string = `capa${indice}.png`;
+    if (capa.tipo === "texto") {
+      const imagen: ImagenRenderizada = await renderizarTexto(capa, marco.alto, nombre);
+      preparadas.archivos.push(imagen.archivo);
+      preparadas.colocadas.push({
+        tipo: "imagen",
+        ...intervalo,
+        x: Math.round(capa.x * marco.ancho),
+        y: Math.round(capa.y * marco.alto),
+        ancho: imagen.ancho,
+        alto: imagen.alto,
+      });
+      continue;
+    }
+    const caja: ReturnType<typeof cajaArchivo> = cajaArchivo(capa, marco);
+    preparadas.archivos.push(capa.tipo === "imagen" ? await renderizarImagen(capa.archivo, caja.ancho, caja.alto, nombre) : capa.archivo);
+    preparadas.colocadas.push({ tipo: capa.tipo, ...intervalo, ...caja });
+  }
+  return preparadas;
 }
 
 interface ParametrosExportacion {
@@ -165,11 +214,15 @@ export function useExportacion(
     const destino: SalidaExportacion = salida();
     const conSubtitulos: boolean =
       destino.tipo === "video" && edicion.subtitulos !== null && datosContenedor(destino.contenedor).codecSubtitulos !== null;
-    // Orden de los archivos adicionales: clips, pistas de audio y subtítulos.
+    // Orden de los archivos adicionales: clips, pistas de audio, capas y subtítulos.
     const adicionales: File[] = [
       ...edicion.clips.map((clip): File => clip.archivo),
       ...(destino.tipo === "gif" ? [] : edicion.pistasAudio.map((pista): File => pista.archivo)),
     ];
+    // Las capas se superponen en el video y el GIF; el audio las ignora.
+    const capas: CapasPreparadas =
+      destino.tipo === "audio" ? { archivos: [], colocadas: [] } : await prepararCapas(edicion, tramoEfectivo, dimensiones ?? TAMANO_POR_DEFECTO);
+    adicionales.push(...capas.archivos);
     const piezas: Pieza[] = piezasEdicion(tramoEfectivo, edicion);
     if (conSubtitulos && edicion.subtitulos) {
       // Al tiempo del tramo, luego a las piezas (cortes y clips) y por último a la velocidad.
@@ -192,6 +245,7 @@ export function useExportacion(
       piezas,
       pistas: destino.tipo === "gif" ? [] : colocarPistas(tramoEfectivo, edicion),
       volumenesTramo: volumenesRelativos(edicion.efectosTramo, tramoEfectivo.inicio),
+      capas: capas.colocadas,
       duracion,
       tamano: dimensiones ?? TAMANO_POR_DEFECTO,
       idiomaSubtitulos: conSubtitulos && edicion.subtitulos ? edicion.subtitulos.idioma : null,

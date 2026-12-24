@@ -5,6 +5,7 @@ import type { IdHerramienta } from "../herramientas/tipos";
 import { leerDuracion } from "../lib/duracionVideo";
 import { completarEdicion, completarPista } from "../lib/edicion";
 import type { ClipUnido, Edicion, PistaAudio } from "../lib/edicion";
+import type { Capa } from "../lib/capas";
 import { borrarProyecto, guardarRegistro, leerRegistro } from "../lib/proyectoGuardado";
 
 /** Espera tras el último ajuste antes de guardar el estado. */
@@ -15,7 +16,7 @@ const AVISO_SIN_ESPACIO: string =
 
 /** Estado ligero que se guarda en cada ajuste; los archivos van en registros aparte. */
 interface EstadoGuardado {
-  edicion: Omit<Edicion, "clips" | "pistasAudio">;
+  edicion: Omit<Edicion, "clips" | "pistasAudio" | "capas">;
   inicio: number;
   fin: number;
   herramienta: IdHerramienta;
@@ -68,11 +69,12 @@ async function leerProyecto(): Promise<ProyectoRecuperado | null> {
         pista.duracion === null ? { ...pista, duracion: await leerDuracion(pista.archivo) } : pista,
     ),
   );
-  return { archivo, edicion: completarEdicion({ ...estado.edicion, clips, pistasAudio }), inicio: estado.inicio, fin: estado.fin, herramienta: estado.herramienta };
+  const capas: readonly Capa[] = (await leerRegistro<readonly Capa[]>("capas")) ?? [];
+  return { archivo, edicion: completarEdicion({ ...estado.edicion, clips, pistasAudio, capas }), inicio: estado.inicio, fin: estado.fin, herramienta: estado.herramienta };
 }
 
 /**
- * Guarda en IndexedDB el video abierto, sus clips, las pistas de audio y la
+ * Guarda en IndexedDB el video abierto, sus clips, las pistas de audio, las capas y la
  * edición, y los recupera al recargar la página. Los archivos solo se escriben
  * cuando cambian; el resto del estado, poco después de cada ajuste.
  */
@@ -82,6 +84,7 @@ export function useProyectoGuardado({ archivo, edicion, inicio, fin, herramienta
   const refVideoGuardado = useRef<File | null>(null);
   const refClipsGuardados = useRef<readonly ClipUnido[] | null>(null);
   const refPistasGuardadas = useRef<readonly PistaAudio[] | null>(null);
+  const refCapasGuardadas = useRef<readonly Capa[] | null>(null);
   const refArchivo = useRef<File | null>(archivo);
   const refRecuperar = useRef<(proyecto: ProyectoRecuperado) => void>(onRecuperar);
 
@@ -99,6 +102,7 @@ export function useProyectoGuardado({ archivo, edicion, inicio, fin, herramienta
           refVideoGuardado.current = proyecto.archivo;
           refClipsGuardados.current = proyecto.edicion.clips;
           refPistasGuardadas.current = proyecto.edicion.pistasAudio;
+          refCapasGuardadas.current = proyecto.edicion.capas;
           refRecuperar.current(proyecto);
         }
       })
@@ -121,7 +125,7 @@ export function useProyectoGuardado({ archivo, edicion, inicio, fin, herramienta
     guardarRegistro("video", archivo).catch(fallo);
   }, [archivo, fallo]);
 
-  const { clips, pistasAudio, ...resto } = edicion;
+  const { clips, pistasAudio, capas, ...resto } = edicion;
   useEffect(() => {
     if (archivo === null || refClipsGuardados.current === clips) {
       return;
@@ -137,6 +141,14 @@ export function useProyectoGuardado({ archivo, edicion, inicio, fin, herramienta
     refPistasGuardadas.current = pistasAudio;
     guardarRegistro("pistas", pistasAudio).catch(fallo);
   }, [archivo, pistasAudio, fallo]);
+
+  useEffect(() => {
+    if (archivo === null || refCapasGuardadas.current === capas) {
+      return;
+    }
+    refCapasGuardadas.current = capas;
+    guardarRegistro("capas", capas).catch(fallo);
+  }, [archivo, capas, fallo]);
 
   const estado: EstadoGuardado = { edicion: resto, inicio, fin, herramienta };
   const serializado: string = JSON.stringify(estado);
@@ -156,6 +168,7 @@ export function useProyectoGuardado({ archivo, edicion, inicio, fin, herramienta
     refVideoGuardado.current = null;
     refClipsGuardados.current = null;
     refPistasGuardadas.current = null;
+    refCapasGuardadas.current = null;
     setAviso(null);
     borrarProyecto().catch((causa: unknown): void => console.warn("[video] no se pudo borrar el proyecto guardado", causa));
   };

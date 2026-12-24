@@ -9,7 +9,7 @@ const NOMBRE_BASE: string = "editor-video";
 const VERSION_BASE: number = 1;
 const ALMACEN: string = "proyecto";
 
-export type ClaveRegistro = "video" | "clips" | "pistas" | "estado";
+export type ClaveRegistro = "video" | "clips" | "pistas" | "capas" | "estado";
 
 function abrirBase(): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolver: (base: IDBDatabase) => void, rechazar: (causa: unknown) => void): void => {
