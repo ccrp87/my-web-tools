@@ -6,17 +6,8 @@ import { IconoVideo } from "../components/IconoVideo";
 import { ACCEPT_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
 import { leerDuracion } from "../lib/duracionVideo";
 import type { ClipUnido, Edicion } from "../lib/edicion";
+import { mover, siguienteId } from "../lib/lista";
 import type { ContextoHerramienta } from "./tipos";
-
-/** Mueve el elemento `indice` una posición (`-1` arriba, `1` abajo). */
-function mover<T>(lista: readonly T[], indice: number, sentido: -1 | 1): T[] {
-  const destino: number = indice + sentido;
-  const copia: T[] = [...lista];
-  if (destino >= 0 && destino < lista.length) {
-    [copia[indice], copia[destino]] = [copia[destino], copia[indice]];
-  }
-  return copia;
-}
 
 export function AjustesUnir({ estado, leerCabezal, buscar }: ContextoHerramienta): React.JSX.Element {
   const { edicion, cambiar, actualizar } = estado;
@@ -32,7 +23,7 @@ export function AjustesUnir({ estado, leerCabezal, buscar }: ContextoHerramienta
     const cabezal: number = leerCabezal();
     const posicion: number | null = cabezal > 0 ? cabezal : null;
     // Los ids siguen al mayor existente: tras recargar la página no se repiten.
-    siguienteIdRef.current = Math.max(siguienteIdRef.current, ...clips.map((clip: ClipUnido): number => clip.id + 1));
+    siguienteIdRef.current = siguienteId(clips, siguienteIdRef.current);
     const nuevos: ClipUnido[] = archivos.filter(isAcceptedVideoFile).map(
       (archivo: File): ClipUnido => ({ id: siguienteIdRef.current++, archivo, duracion: null, posicion }),
     );

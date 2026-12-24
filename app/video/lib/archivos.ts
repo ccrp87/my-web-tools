@@ -66,6 +66,15 @@ export function formatearTiempoPreciso(segundos: number): string {
 }
 
 export const ACCEPT_VIDEO: string = `video/*,${ACCEPTED_VIDEO_EXTENSIONS.join(",")}`;
+/** Extensiones de audio que se pueden añadir como pista. */
+export const EXTENSIONES_AUDIO: readonly string[] = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".weba"];
+export const ACCEPT_AUDIO: string = `audio/*,${EXTENSIONES_AUDIO.join(",")}`;
+
+/** Indica si el archivo es de audio (por tipo o por extensión). */
+export function esArchivoAudio(archivo: File): boolean {
+  return archivo.type.startsWith("audio/") || EXTENSIONES_AUDIO.includes(`.${getFileExtension(archivo.name)}`);
+}
+
 export const DESCRIPCION_FORMATOS_VIDEO: string = "MP4, MOV, WEBM, AVI o MKV";
 
 /**

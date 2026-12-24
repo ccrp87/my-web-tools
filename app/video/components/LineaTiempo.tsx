@@ -26,6 +26,15 @@ export interface MarcaClip {
   alFinal: boolean;
 }
 
+/** Tramo con velocidad o volumen propios, que se dibuja como una franja azul. */
+export interface MarcaEfecto {
+  id: number;
+  inicio: number;
+  fin: number;
+  /** Texto corto del efecto, p. ej. «2× · silencio». */
+  texto: string;
+}
+
 /** Al mover el tramo entero o una parte eliminada: dónde se agarró y cómo estaba entonces. */
 interface AgarreTramo {
   clientX: number;
@@ -51,6 +60,8 @@ interface LineaTiempoProps {
   eliminados?: readonly Tramo[];
   /** Clips insertados en un punto concreto. */
   clips?: readonly MarcaClip[];
+  /** Tramos con velocidad o volumen propios (solo se muestran). */
+  efectos?: readonly MarcaEfecto[];
   /** Cambia el punto donde entra un clip (al arrastrar su marca). */
   onMoverClip?: (id: number, posicion: number) => void;
   /** Reemplaza las partes eliminadas: al moverlas, estirarlas, recuperarlas o marcar una nueva. */
@@ -86,13 +97,14 @@ export function LineaTiempo({
   rango,
   deshabilitado = false,
   eliminados = [],
+  efectos = [],
   clips = [],
   onMoverClip,
   onCambiarEliminados,
   modoBorrar = false,
 }: LineaTiempoProps): React.JSX.Element {
   const refPista = useRef<HTMLDivElement | null>(null);
-  const refClip = useRef<number | null>(null);
+  const refClip = useRef<MarcaClip | null>(null);
   const refArrastre = useRef<Arrastre | null>(null);
   const refAgarre = useRef<AgarreTramo | null>(null);
   // Parte eliminada que se arrastra (índice en `eliminados`).
@@ -137,8 +149,12 @@ export function LineaTiempo({
     }
   };
 
-  const empezarClip = (id: number, evento: ReactPointerEvent<HTMLDivElement>): void => {
-    refClip.current = id;
+  const moverMarca = (marca: MarcaClip, posicion: number): void => {
+    onMoverClip?.(marca.id, Math.min(duracion, Math.max(0, posicion)));
+  };
+
+  const empezarClip = (marca: MarcaClip, evento: ReactPointerEvent<HTMLDivElement>): void => {
+    refClip.current = marca;
     empezar("clip", evento);
   };
 
@@ -226,7 +242,7 @@ export function LineaTiempo({
       }
     } else if (arrastre === "clip") {
       if (refClip.current !== null) {
-        onMoverClip?.(refClip.current, tiempoEn(evento.clientX));
+        moverMarca(refClip.current, tiempoEn(evento.clientX));
       }
     } else if (arrastre === "cabezal" || arrastre === "inicio" || arrastre === "fin") {
       aplicar(arrastre, tiempoEn(evento.clientX));
@@ -275,14 +291,14 @@ export function LineaTiempo({
 
   /** ← y → mueven el punto de entrada del clip. */
   const teclearClip = (clip: MarcaClip, evento: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (deshabilitado || !onMoverClip) {
+    if (deshabilitado) {
       return;
     }
     const delta: number = deltaTeclado(evento.key);
     if (delta !== 0) {
       evento.preventDefault();
       evento.stopPropagation();
-      onMoverClip(clip.id, Math.min(duracion, Math.max(0, clip.posicion + delta)));
+      moverMarca(clip, clip.posicion + delta);
     }
   };
 
@@ -368,6 +384,16 @@ export function LineaTiempo({
             {asa("fin", rango.fin, "Salida del tramo")}
           </>
         )}
+        {efectos.map((efecto: MarcaEfecto) => (
+          <div
+            key={efecto.id}
+            title={`${formatearTiempoPreciso(efecto.inicio)} – ${formatearTiempoPreciso(efecto.fin)}: ${efecto.texto}`}
+            className="pointer-events-none absolute top-0 z-[4] h-3.5 overflow-hidden rounded-sm border-x border-sky-700 bg-sky-600/85 px-0.5 text-[9px] leading-3.5 font-semibold whitespace-nowrap text-white"
+            style={{ left: `${porcentaje(efecto.inicio)}%`, width: `${Math.max(0, porcentaje(efecto.fin) - porcentaje(efecto.inicio))}%` }}
+          >
+            {efecto.texto}
+          </div>
+        ))}
         {eliminados.map((parte: Tramo, indice: number) => {
           const texto: string = `${formatearTiempoPreciso(parte.inicio)} – ${formatearTiempoPreciso(parte.fin)}`;
           return (
@@ -422,35 +448,37 @@ export function LineaTiempo({
             style={{ left: `${porcentaje(zona.inicio)}%`, width: `${Math.max(0, porcentaje(zona.fin) - porcentaje(zona.inicio))}%` }}
           />
         )}
-        {clips.map((clip: MarcaClip) => (
-          <div
-            key={clip.id}
-            role="slider"
-            aria-label={`Punto de entrada del clip ${clip.numero}: ${clip.nombre}${clip.alFinal ? " (al final)" : ""}`}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(duracion)}
-            aria-valuenow={Math.round(clip.posicion)}
-            aria-valuetext={formatearTiempoPreciso(clip.posicion)}
-            aria-disabled={deshabilitado}
-            tabIndex={deshabilitado ? -1 : 0}
-            title={`Clip ${clip.numero}: ${clip.nombre}. ${
-              clip.alFinal ? "Va al final" : `Entra en ${formatearTiempoPreciso(clip.posicion)}`
-            }; arrastra para cambiarlo`}
-            onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezarClip(clip.id, evento)}
-            onKeyDown={(evento: ReactKeyboardEvent<HTMLDivElement>): void => teclearClip(clip, evento)}
-            className="absolute inset-y-0 z-10 w-4 -translate-x-1/2 cursor-grab touch-none focus:outline-2 focus:outline-offset-1 focus:outline-fuchsia-500 active:cursor-grabbing"
-            style={{ left: `${porcentaje(clip.posicion)}%` }}
-          >
-            <span
-              className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 ${
-                clip.alFinal ? "border-l-2 border-dashed border-fuchsia-600" : "w-0.5 bg-fuchsia-600"
-              }`}
-            />
-            <span className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded bg-fuchsia-600 px-1.5 text-[10px] leading-4 font-semibold text-white shadow">
-              {clip.numero}
-            </span>
-          </div>
-        ))}
+        {clips.map((clip: MarcaClip) => {
+          return (
+            <div
+              key={clip.id}
+              role="slider"
+              aria-label={`Punto de entrada del clip ${clip.numero}: ${clip.nombre}${clip.alFinal ? " (al final)" : ""}`}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(duracion)}
+              aria-valuenow={Math.round(clip.posicion)}
+              aria-valuetext={formatearTiempoPreciso(clip.posicion)}
+              aria-disabled={deshabilitado}
+              tabIndex={deshabilitado ? -1 : 0}
+              title={`Clip ${clip.numero}: ${clip.nombre}. ${
+                clip.alFinal ? "Va al final" : `Entra en ${formatearTiempoPreciso(clip.posicion)}`
+              }; arrastra para cambiarlo`}
+              onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezarClip(clip, evento)}
+              onKeyDown={(evento: ReactKeyboardEvent<HTMLDivElement>): void => teclearClip(clip, evento)}
+              className="absolute inset-y-0 z-10 w-4 -translate-x-1/2 cursor-grab touch-none focus:outline-2 focus:outline-offset-1 focus:outline-fuchsia-500 active:cursor-grabbing"
+              style={{ left: `${porcentaje(clip.posicion)}%` }}
+            >
+              <span
+                className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 ${
+                  clip.alFinal ? "border-l-2 border-dashed border-fuchsia-600" : "w-0.5 bg-fuchsia-600"
+                }`}
+              />
+              <span className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded bg-fuchsia-600 px-1.5 text-[10px] leading-4 font-semibold text-white shadow">
+                {clip.numero}
+              </span>
+            </div>
+          );
+        })}
         <div
           aria-hidden="true"
           title="Arrastra para mover el cabezal"

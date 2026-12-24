@@ -30,6 +30,13 @@ const TRAZOS_VIDEO = {
       <circle cx="18" cy="16" r="3" />
     </>
   ),
+  musica: (
+    <>
+      <path d="M3 12h2l2-5 3 10 3-8 2 3h2" />
+      <path d="M19 4v10" />
+      <circle cx="17" cy="15" r="2" />
+    </>
+  ),
   video: (
     <>
       <path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11" />
@@ -44,6 +51,7 @@ const TRAZOS_VIDEO = {
     </>
   ),
   velocidad: <path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0" />,
+  tramos: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   subtitulos: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />

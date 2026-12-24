@@ -21,13 +21,14 @@ import { useProcesoVideo } from "./components/useProcesoVideo";
 import type { ProcesoVideo } from "./components/useProcesoVideo";
 import { useRango } from "./components/useRango";
 import type { Rango } from "./components/useRango";
+import { usePistasPrevia } from "./components/usePistasPrevia";
 import { useTransporte } from "./components/useTransporte";
 import type { Transporte } from "./components/useTransporte";
 import { HERRAMIENTAS } from "./herramientas/registro";
 import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
 import { duracionFinal, resumenCambios } from "./lib/edicion";
-import type { Cambio, ClipUnido, Edicion, IdCambio, Tramo } from "./lib/edicion";
+import type { AjustePista, Cambio, ClipUnido, Edicion, IdCambio, PistaAudio, Tramo } from "./lib/edicion";
 
 /** Lo que se guarda en el historial: la edición y el tramo marcado. */
 interface Instantanea {
@@ -106,6 +107,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const tramoEfectivo: Tramo = tramo ?? { inicio: 0, fin: proceso.duracion };
   // La vista previa solo reproduce el tramo marcado.
   const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion, tramo, estadoBase.edicion.eliminados);
+  usePistasPrevia(videoRef, estadoBase.edicion, tramoEfectivo, transporte.reproduciendo);
   // Mover el tramo descarta el resultado anterior, venga de las asas, del panel o de I/O.
   const rango: Rango = {
     ...rangoBase,
@@ -150,28 +152,39 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const cambios: Cambio[] = resumenCambios(tramo, estado.edicion);
   const cambiosActivos: ReadonlySet<IdCambio> = new Set<IdCambio>(cambios.map((cambio: Cambio): IdCambio => cambio.id));
   const procesando: boolean = proceso.estado === "procesando";
-  // Quitar la selección es un solo paso del historial: suma la parte eliminada y vuelve al video entero.
-  const eliminarSeleccion: (() => void) | null =
+  // Usar la selección es un solo paso del historial: aplica el cambio y vuelve al video entero.
+  const usarSeleccion: ContextoHerramienta["usarSeleccion"] =
     tramo !== null && !procesando
-      ? (): void => {
-          historial.registrar(instantanea(), "eliminar");
-          estadoBase.cambiar({ eliminados: [...estadoBase.edicion.eliminados, tramo] });
+      ? (crear: (seleccion: Tramo, edicion: Edicion) => Partial<Edicion>, tipo: string): void => {
+          historial.registrar(instantanea(), tipo);
+          estadoBase.cambiar(crear(tramo, estadoBase.edicion));
           rangoBase.fijar(0, proceso.duracion);
           proceso.invalidar();
         }
       : null;
+  const eliminarSeleccion: (() => void) | null = usarSeleccion
+    ? (): void => usarSeleccion((seleccion: Tramo, edicion: Edicion): Partial<Edicion> => ({ eliminados: [...edicion.eliminados, seleccion] }), "eliminar")
+    : null;
   const contexto: ContextoHerramienta = {
     estado,
     rango,
     duracion: proceso.duracion,
     leerCabezal: transporte.leerTiempo,
     eliminarSeleccion,
+    usarSeleccion,
     buscar: transporte.buscar,
   };
 
   const moverClip = (id: number, posicion: number): void => {
     estado.cambiar({
       clips: estado.edicion.clips.map((clip: ClipUnido): ClipUnido => (clip.id === id ? { ...clip, posicion } : clip)),
+    });
+  };
+
+  // Mover o recortar una pista de audio desde su carril.
+  const cambiarPista = (id: number, ajuste: AjustePista): void => {
+    estado.cambiar({
+      pistasAudio: estado.edicion.pistasAudio.map((pista: PistaAudio): PistaAudio => (pista.id === id ? { ...pista, ...ajuste } : pista)),
     });
   };
 
@@ -295,9 +308,11 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             transporte={transporte}
             rango={rango}
             edicion={estado.edicion}
+            tramo={tramoEfectivo}
             onArchivos={recibirArchivos}
             grabacion={grabacion}
             onMoverClip={moverClip}
+            onCambiarPista={cambiarPista}
             onCambiarEliminados={cambiarEliminados}
           />
         </section>
