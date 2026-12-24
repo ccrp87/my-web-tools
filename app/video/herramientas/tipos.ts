@@ -1,6 +1,8 @@
 import type { NombreIconoVideo } from "../components/IconoVideo";
 import type { EstadoEdicion } from "../components/useEdicion";
 import type { Rango } from "../components/useRango";
+import type { EstiloDibujo } from "../lib/anotaciones";
+import type { DatosCapa } from "../lib/capas";
 import type { Edicion, IdCambio, Tramo } from "../lib/edicion";
 
 export type IdHerramienta = "recortar" | "velocidad" | "efectos" | "girar" | "audio" | "subtitulos" | "unir" | "pistas" | "capas";
@@ -34,4 +36,19 @@ export interface ContextoHerramienta {
   /** Capa superpuesta elegida (en el panel, la vista previa o la línea de tiempo), o `null`. */
   capaActiva: number | null;
   elegirCapa: (id: number | null) => void;
+  /**
+   * Añade una capa en la selección (I/O, y vuelve al video entero) o, si no
+   * hay, durante unos segundos desde el cabezal; la deja elegida y devuelve su id.
+   */
+  anadirCapa: (datos: DatosCapa) => number;
+  /** Herramienta de dibujo sobre la vista previa (formas y trazos a mano). */
+  dibujo: ControlDibujo;
+}
+
+export interface ControlDibujo {
+  estilo: EstiloDibujo;
+  /** Si arrastrar sobre la vista previa dibuja. */
+  activo: boolean;
+  cambiarEstilo: (cambios: Partial<EstiloDibujo>) => void;
+  activar: (activo: boolean) => void;
 }

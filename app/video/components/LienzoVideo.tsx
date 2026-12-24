@@ -7,6 +7,7 @@ import { finPistaEnVideo, segundoEnResultado, transformacionCss } from "../lib/e
 import type { AjustePista, ClipUnido, Edicion, PistaAudio, Tramo } from "../lib/edicion";
 import { textoEfecto } from "../lib/efectos";
 import type { EfectoTramo } from "../lib/efectos";
+import type { DatosAnotacion, EstiloDibujo } from "../lib/anotaciones";
 import type { AjusteCapa } from "../lib/capas";
 import type { Cue } from "../lib/subtitulos";
 import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
@@ -46,6 +47,9 @@ interface LienzoVideoProps {
   onElegirCapa: (id: number) => void;
   /** Mueve, redimensiona o cambia el intervalo de una capa superpuesta. */
   onCambiarCapa: (id: number, ajuste: AjusteCapa) => void;
+  /** Herramienta de dibujo activa sobre la vista previa, o `null`. */
+  dibujo: EstiloDibujo | null;
+  onCrearAnotacion: (datos: DatosAnotacion) => void;
 }
 
 /** Marcas de los clips; los de «al final» se dibujan al final del video para poder arrastrarlos. */
@@ -94,6 +98,8 @@ export function LienzoVideo({
   capaActiva,
   onElegirCapa,
   onCambiarCapa,
+  dibujo,
+  onCrearAnotacion,
 }: LienzoVideoProps): React.JSX.Element {
   const ocupado: boolean = proceso.estado === "procesando";
   const [modoBorrar, setModoBorrar] = useState<boolean>(false);
@@ -181,6 +187,8 @@ export function LienzoVideo({
           aResultado={aResultado}
           onElegir={onElegirCapa}
           onCambiar={onCambiarCapa}
+          dibujo={dibujo}
+          onCrearAnotacion={onCrearAnotacion}
         />
         {subtitulo && (
           <p className="pointer-events-none absolute inset-x-4 bottom-6 text-center">

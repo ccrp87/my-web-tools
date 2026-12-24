@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { capaVisible, COLOR_FONDO_TEXTO, FUENTE_TEXTO, MEDIDAS_TEXTO, PESO_TEXTO } from "../lib/capas";
-import type { AjusteCapa, Capa, CapaImagen, CapaVideo } from "../lib/capas";
+import type { AjusteCapa, Capa, CapaAnotacion, CapaImagen, CapaVideo } from "../lib/capas";
+import { anotacionDesdeArrastre, cajaAnotacion } from "../lib/anotaciones";
+import type { CajaPx, DatosAnotacion, EstiloDibujo, Marco } from "../lib/anotaciones";
+import { LienzoAnotacion } from "./LienzoAnotacion";
 
 /** Caja del fotograma visible (ya girado) dentro del marco, en píxeles. */
 interface CajaFotograma {
@@ -28,6 +31,9 @@ interface CapasPreviaProps {
   aResultado: (segundos: number) => number;
   onElegir: (id: number) => void;
   onCambiar: (id: number, ajuste: AjusteCapa) => void;
+  /** Herramienta de dibujo activa: arrastrar sobre el fotograma crea una anotación. */
+  dibujo: EstiloDibujo | null;
+  onCrearAnotacion: (datos: DatosAnotacion) => void;
 }
 
 type TipoAgarre = "mover" | "tamano";
@@ -87,13 +93,16 @@ export function CapasPrevia({
   aResultado,
   onElegir,
   onCambiar,
+  dibujo,
+  onCrearAnotacion,
 }: CapasPreviaProps): React.JSX.Element | null {
   const caja: CajaFotograma | null = useCajaFotograma(videoRef, marcoRef, claveMedida);
   const refAgarre = useRef<Agarre | null>(null);
   const visibles: Capa[] = capas.filter((capa: Capa): boolean => capaVisible(capa, tiempo));
-  if (!caja || caja.width <= 0 || visibles.length === 0) {
+  if (!caja || caja.width <= 0 || (visibles.length === 0 && dibujo === null)) {
     return null;
   }
+  const marco: Marco = { ancho: caja.width, alto: caja.height };
 
   const empezar = (tipo: TipoAgarre, capa: Capa, evento: ReactPointerEvent<HTMLElement>): void => {
     if (deshabilitado || evento.button !== 0) {
@@ -120,7 +129,10 @@ export function CapasPrevia({
       onCambiar(capa.id, { x: capa.x + dx / caja.width, y: capa.y + dy / caja.height });
     } else if (capa.tipo === "texto") {
       onCambiar(capa.id, { tamano: capa.tamano * Math.max(0.1, (agarre.altoPx + dy) / agarre.altoPx) });
-    } else {
+    } else if (capa.tipo === "forma") {
+      // El asa está en el extremo final: mueve ese extremo (o la esquina inferior derecha).
+      onCambiar(capa.id, { ancho: capa.ancho + dx / caja.width, alto: capa.alto + dy / caja.height });
+    } else if (capa.tipo !== "trazo") {
       onCambiar(capa.id, { ancho: capa.ancho * Math.max(0.1, (agarre.anchoPx + dx) / agarre.anchoPx) });
     }
   };
@@ -133,7 +145,10 @@ export function CapasPrevia({
     <div className="pointer-events-none absolute overflow-hidden" style={{ left: caja.left, top: caja.top, width: caja.width, height: caja.height }}>
       {visibles.map((capa: Capa) => {
         const elegida: boolean = capa.id === capaActiva;
-        const posicion: CSSProperties = { left: capa.x * caja.width, top: capa.y * caja.height };
+        const cajaDibujo: CajaPx | null = capa.tipo === "forma" || capa.tipo === "trazo" ? cajaAnotacion(capa, marco) : null;
+        const posicion: CSSProperties = cajaDibujo
+          ? { left: cajaDibujo.x, top: cajaDibujo.y }
+          : { left: capa.x * caja.width, top: capa.y * caja.height };
         return (
           <div
             key={capa.id}
@@ -148,16 +163,19 @@ export function CapasPrevia({
             }`}
             style={posicion}
           >
-            {capa.tipo === "texto" ? (
+            {(capa.tipo === "forma" || capa.tipo === "trazo") && cajaDibujo ? (
+              <LienzoAnotacion capa={capa} marco={marco} caja={cajaDibujo} />
+            ) : capa.tipo === "texto" ? (
               <TextoCapa texto={capa.texto} tamanoPx={capa.tamano * caja.height} color={capa.color} fondo={capa.fondo} />
             ) : capa.tipo === "imagen" ? (
               <ImagenCapa capa={capa} anchoPx={capa.ancho * caja.width} />
-            ) : (
+            ) : capa.tipo === "video" ? (
               <VideoCapa capa={capa} anchoPx={capa.ancho * caja.width} tiempo={tiempo} reproduciendo={reproduciendo} aResultado={aResultado} />
-            )}
-            {elegida && !deshabilitado && (
+            ) : null}
+            {elegida && !deshabilitado && capa.tipo !== "trazo" && (
               <span
                 aria-hidden="true"
+                style={capa.tipo === "forma" && cajaDibujo ? estiloAsaForma(capa, marco, cajaDibujo) : undefined}
                 onPointerDown={(evento: ReactPointerEvent<HTMLElement>): void => empezar("tamano", capa, evento)}
                 onPointerMove={mover}
                 onPointerUp={soltar}
@@ -168,6 +186,80 @@ export function CapasPrevia({
           </div>
         );
       })}
+      {dibujo && <ZonaDibujo estilo={dibujo} marco={marco} onCrear={onCrearAnotacion} />}
+    </div>
+  );
+}
+
+/** Coloca el asa de una forma en su extremo final (línea y flecha) o en la esquina inferior derecha. */
+function estiloAsaForma(capa: CapaAnotacion & { tipo: "forma" }, marco: Marco, cajaDibujo: CajaPx): CSSProperties {
+  return {
+    left: (capa.x + capa.ancho) * marco.ancho - cajaDibujo.x - 6,
+    top: (capa.y + capa.alto) * marco.alto - cajaDibujo.y - 6,
+    right: "auto",
+    bottom: "auto",
+  };
+}
+
+/**
+ * Superficie que cubre el fotograma mientras hay una herramienta de dibujo:
+ * arrastrar dibuja la forma o el trazo y al soltar se crea la capa.
+ */
+function ZonaDibujo({ estilo, marco, onCrear }: { estilo: EstiloDibujo; marco: Marco; onCrear: (datos: DatosAnotacion) => void }): React.JSX.Element {
+  const refRecorrido = useRef<number[] | null>(null);
+  const [borrador, setBorrador] = useState<DatosAnotacion | null>(null);
+
+  const punto = (evento: ReactPointerEvent<HTMLDivElement>): [number, number] => {
+    const caja: DOMRect = evento.currentTarget.getBoundingClientRect();
+    return [(evento.clientX - caja.left) / marco.ancho, (evento.clientY - caja.top) / marco.alto];
+  };
+
+  const empezar = (evento: ReactPointerEvent<HTMLDivElement>): void => {
+    if (evento.button !== 0) {
+      return;
+    }
+    evento.stopPropagation();
+    evento.currentTarget.setPointerCapture(evento.pointerId);
+    refRecorrido.current = punto(evento);
+  };
+
+  const mover = (evento: ReactPointerEvent<HTMLDivElement>): void => {
+    const recorrido: number[] | null = refRecorrido.current;
+    if (!recorrido) {
+      return;
+    }
+    recorrido.push(...punto(evento));
+    setBorrador(anotacionDesdeArrastre(estilo, recorrido));
+  };
+
+  const soltar = (): void => {
+    const recorrido: number[] | null = refRecorrido.current;
+    refRecorrido.current = null;
+    setBorrador(null);
+    const datos: DatosAnotacion | null = recorrido ? anotacionDesdeArrastre(estilo, recorrido) : null;
+    if (datos) {
+      onCrear(datos);
+    }
+  };
+
+  const vista: CapaAnotacion | null = borrador ? ({ ...borrador, id: -1, inicio: 0, fin: 0 } as CapaAnotacion) : null;
+  const cajaVista: CajaPx | null = vista ? cajaAnotacion(vista, marco) : null;
+  return (
+    <div
+      role="application"
+      aria-label="Arrastra para dibujar"
+      onPointerDown={empezar}
+      onPointerMove={mover}
+      onPointerUp={soltar}
+      onPointerCancel={soltar}
+      onClick={(evento: React.MouseEvent<HTMLDivElement>): void => evento.stopPropagation()}
+      className="pointer-events-auto absolute inset-0 z-10 cursor-crosshair touch-none"
+    >
+      {vista && cajaVista && (
+        <div className="pointer-events-none absolute" style={{ left: cajaVista.x, top: cajaVista.y }}>
+          <LienzoAnotacion capa={vista} marco={marco} caja={cajaVista} />
+        </div>
+      )}
     </div>
   );
 }

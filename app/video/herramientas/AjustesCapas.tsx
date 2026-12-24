@@ -1,15 +1,15 @@
 "use client";
 
-import { useRef } from "react";
 import { Ajuste, BotonArchivo, CLASE_BOTON, CLASE_BOTON_ICONO, Interruptor, Segmentos } from "../components/Controles";
 import type { OpcionSegmento } from "../components/Controles";
 import { IconoVideo } from "../components/IconoVideo";
+import type { HerramientaDibujo } from "../lib/anotaciones";
 import { ACCEPT_VIDEO, formatearTiempoPreciso } from "../lib/archivos";
-import { ajustarCapa, DURACION_CAPA_NUEVA, nombreCapa, TAMANO_TEXTO_INICIAL } from "../lib/capas";
-import type { AjusteCapa, Capa, CapaImagen, CapaTexto, CapaVideo } from "../lib/capas";
+import { ajustarCapa, GROSOR_ANOTACION, nombreCapa, TAMANO_TEXTO_INICIAL } from "../lib/capas";
+import type { AjusteCapa, Capa, CapaAnotacion } from "../lib/capas";
 import { leerDuracion } from "../lib/duracionVideo";
-import type { Edicion, Tramo } from "../lib/edicion";
-import { mover, siguienteId } from "../lib/lista";
+import type { Edicion } from "../lib/edicion";
+import { mover } from "../lib/lista";
 import { leerProporcionImagen, leerProporcionVideo } from "../lib/renderCapas";
 import type { ContextoHerramienta } from "./tipos";
 
@@ -28,12 +28,25 @@ const ANCHOS_ARCHIVO: readonly OpcionSegmento<string>[] = [
   { id: "1", etiqueta: "100 %" },
 ];
 
-const COLORES_TEXTO: readonly string[] = ["#ffffff", "#000000", "#facc15", "#ef4444", "#38bdf8", "#22c55e"];
+const GROSORES: readonly OpcionSegmento<string>[] = [
+  { id: String(GROSOR_ANOTACION.fino), etiqueta: "Fino" },
+  { id: String(GROSOR_ANOTACION.medio), etiqueta: "Medio" },
+  { id: String(GROSOR_ANOTACION.grueso), etiqueta: "Grueso" },
+];
 
-const ICONO_TIPO: Record<Capa["tipo"], string> = { texto: "T", imagen: "▣", video: "▶" };
+const COLORES: readonly string[] = ["#ffffff", "#000000", "#facc15", "#ef4444", "#38bdf8", "#22c55e"];
 
-/** Datos propios de cada tipo de capa nueva, sin id ni intervalo. */
-type DatosNuevos = Omit<CapaTexto, "id" | "inicio" | "fin"> | Omit<CapaImagen, "id" | "inicio" | "fin"> | Omit<CapaVideo, "id" | "inicio" | "fin">;
+const EMOJIS: readonly string[] = ["😀", "😂", "😍", "😮", "😢", "😡", "👍", "👎", "👏", "🙌", "🔥", "❤️", "⭐", "✅", "❌", "⚠️", "👉", "👆", "💡", "🎉"];
+
+const HERRAMIENTAS_DIBUJO: readonly { id: HerramientaDibujo; etiqueta: string; simbolo: string }[] = [
+  { id: "flecha", etiqueta: "Flecha", simbolo: "➝" },
+  { id: "linea", etiqueta: "Línea", simbolo: "╱" },
+  { id: "rectangulo", etiqueta: "Rectángulo", simbolo: "▭" },
+  { id: "elipse", etiqueta: "Elipse", simbolo: "◯" },
+  { id: "trazo", etiqueta: "A mano", simbolo: "✎" },
+];
+
+const ICONO_TIPO: Record<Capa["tipo"], string> = { texto: "T", imagen: "▣", video: "▶", forma: "◇", trazo: "✎" };
 
 /** Valor de un segmento que más se acerca a `valor`, para marcar el activo aunque se haya cambiado arrastrando. */
 function opcionCercana(opciones: readonly OpcionSegmento<string>[], valor: number): string {
@@ -46,9 +59,43 @@ function opcionCercana(opciones: readonly OpcionSegmento<string>[], valor: numbe
   return Math.abs(Number(mejor) - valor) < 0.005 ? mejor : "";
 }
 
-export function AjustesCapas({ estado, duracion, leerCabezal, usarSeleccion, buscar, capaActiva, elegirCapa }: ContextoHerramienta): React.JSX.Element {
+/** Muestras de color y selector libre. */
+function SelectorColor({ color, etiqueta, onCambio }: { color: string; etiqueta: string; onCambio: (color: string) => void }): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={etiqueta}>
+      {COLORES.map((muestra: string) => (
+        <button
+          key={muestra}
+          type="button"
+          aria-label={`Color ${muestra}`}
+          aria-pressed={color === muestra}
+          onClick={(): void => onCambio(muestra)}
+          className={`h-6 w-6 rounded-full border ${color === muestra ? "ring-2 ring-violet-500 ring-offset-1" : "border-black/20 dark:border-white/30"}`}
+          style={{ backgroundColor: muestra }}
+        />
+      ))}
+      <input
+        type="color"
+        aria-label="Otro color"
+        value={color}
+        onChange={(evento: React.ChangeEvent<HTMLInputElement>): void => onCambio(evento.target.value)}
+        className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+      />
+    </div>
+  );
+}
+
+export function AjustesCapas({
+  estado,
+  duracion,
+  leerCabezal,
+  buscar,
+  capaActiva,
+  elegirCapa,
+  anadirCapa,
+  dibujo,
+}: ContextoHerramienta): React.JSX.Element {
   const { edicion, cambiar, actualizar } = estado;
-  const siguienteIdRef = useRef<number>(1);
   const capas: readonly Capa[] = edicion.capas;
   const activa: Capa | undefined = capas.find((capa: Capa): boolean => capa.id === capaActiva);
 
@@ -67,29 +114,10 @@ export function AjustesCapas({ estado, duracion, leerCabezal, usarSeleccion, bus
     );
   };
 
-  /** Añade una capa en la selección (I/O) o, si no hay, en el cabezal durante unos segundos. */
-  const anadir = (datos: DatosNuevos): number => {
-    siguienteIdRef.current = siguienteId(capas, siguienteIdRef.current);
-    const id: number = siguienteIdRef.current++;
-    const crear = (intervalo: Tramo): Capa => ajustarCapa({ ...datos, id, inicio: intervalo.inicio, fin: intervalo.fin } as Capa, {}, duracion);
-    if (usarSeleccion) {
-      usarSeleccion((seleccion: Tramo, actual: Edicion): Partial<Edicion> => ({ capas: [...actual.capas, crear(seleccion)] }), "capa");
-    } else {
-      const inicio: number = Math.min(leerCabezal(), Math.max(0, duracion - DURACION_CAPA_NUEVA));
-      cambiar({ capas: [...capas, crear({ inicio, fin: inicio + DURACION_CAPA_NUEVA })] });
-    }
-    elegirCapa(id);
-    return id;
-  };
-
-  const anadirTexto = (): void => {
-    anadir({ tipo: "texto", texto: "Texto", tamano: TAMANO_TEXTO_INICIAL, color: "#ffffff", fondo: true, x: 0.05, y: 0.75 });
-  };
-
   const anadirImagen = (archivos: File[]): void => {
     const archivo: File | undefined = archivos[0];
     if (archivo) {
-      const id: number = anadir({ tipo: "imagen", archivo, ancho: 0.3, proporcion: null, x: 0.65, y: 0.05 });
+      const id: number = anadirCapa({ tipo: "imagen", archivo, ancho: 0.3, proporcion: null, x: 0.65, y: 0.05 });
       completarAsincrono(id, leerProporcionImagen(archivo).then((proporcion: number | null): AjusteCapa => ({ proporcion })));
     }
   };
@@ -97,7 +125,7 @@ export function AjustesCapas({ estado, duracion, leerCabezal, usarSeleccion, bus
   const anadirVideo = (archivos: File[]): void => {
     const archivo: File | undefined = archivos[0];
     if (archivo) {
-      const id: number = anadir({ tipo: "video", archivo, ancho: 0.35, proporcion: null, duracion: null, x: 0.6, y: 0.6 });
+      const id: number = anadirCapa({ tipo: "video", archivo, ancho: 0.35, proporcion: null, duracion: null, x: 0.6, y: 0.6 });
       completarAsincrono(
         id,
         Promise.all([leerProporcionVideo(archivo), leerDuracion(archivo)]).then(
@@ -107,6 +135,16 @@ export function AjustesCapas({ estado, duracion, leerCabezal, usarSeleccion, bus
     }
   };
 
+  const anadirEmoji = (emoji: string): void => {
+    anadirCapa({ tipo: "texto", texto: emoji, tamano: 0.15, color: "#ffffff", fondo: false, x: 0.45, y: 0.4 });
+  };
+
+  const elegirHerramientaDibujo = (herramienta: HerramientaDibujo): void => {
+    const yaActiva: boolean = dibujo.activo && dibujo.estilo.herramienta === herramienta;
+    dibujo.cambiarEstilo({ herramienta });
+    dibujo.activar(!yaActiva);
+  };
+
   const quitar = (id: number): void => {
     cambiar({ capas: capas.filter((capa: Capa): boolean => capa.id !== id) });
     if (capaActiva === id) {
@@ -114,22 +152,82 @@ export function AjustesCapas({ estado, duracion, leerCabezal, usarSeleccion, bus
     }
   };
 
+  const conRelleno: boolean = dibujo.estilo.herramienta === "rectangulo" || dibujo.estilo.herramienta === "elipse";
+
   return (
-    <Ajuste
-      titulo="Capas superpuestas"
-      nota="Texto, imagen o video encima del resultado durante un intervalo. Se añaden en la selección (I/O) o en el cabezal durante 3 s. En la vista previa arrastra una capa para moverla o su esquina para cambiar el tamaño; en la línea de tiempo arrastra su barra o sus bordes. Las de abajo en la lista quedan encima. El video de una capa va sin sonido."
-    >
-      <div className="grid grid-cols-3 gap-1">
-        <button type="button" onClick={anadirTexto} className={CLASE_BOTON}>
-          Texto
-        </button>
-        <BotonArchivo accept="image/*" onArchivos={anadirImagen}>
-          Imagen…
-        </BotonArchivo>
-        <BotonArchivo accept={ACCEPT_VIDEO} onArchivos={anadirVideo}>
-          Video…
-        </BotonArchivo>
-      </div>
+    <>
+      <Ajuste
+        titulo="Capas superpuestas"
+        nota="Texto, imagen o video encima del resultado durante un intervalo. Se añaden en la selección (I/O) o en el cabezal durante 3 s. En la vista previa arrastra una capa para moverla o su asa para cambiar el tamaño; en la línea de tiempo arrastra su barra o sus bordes. Las de abajo en la lista quedan encima. El video de una capa va sin sonido."
+      >
+        <div className="grid grid-cols-3 gap-1">
+          <button
+            type="button"
+            onClick={(): void =>
+              void anadirCapa({ tipo: "texto", texto: "Texto", tamano: TAMANO_TEXTO_INICIAL, color: "#ffffff", fondo: true, x: 0.05, y: 0.75 })
+            }
+            className={CLASE_BOTON}
+          >
+            Texto
+          </button>
+          <BotonArchivo accept="image/*" onArchivos={anadirImagen}>
+            Imagen…
+          </BotonArchivo>
+          <BotonArchivo accept={ACCEPT_VIDEO} onArchivos={anadirVideo}>
+            Video…
+          </BotonArchivo>
+        </div>
+      </Ajuste>
+      <Ajuste
+        titulo="Anotaciones"
+        nota="Un emoticono se añade como texto. Con una herramienta de dibujo activa, arrastra sobre la vista previa para dibujar (cada trazo o forma es una capa); vuelve a pulsarla o Escape para dejar de dibujar."
+      >
+        <div className="grid grid-cols-10 gap-0.5" role="group" aria-label="Emoticonos">
+          {EMOJIS.map((emoji: string) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={`Añadir ${emoji}`}
+              onClick={(): void => anadirEmoji(emoji)}
+              className="flex h-6 items-center justify-center rounded text-[15px] hover:bg-black/[.06] dark:hover:bg-white/[.08]"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-5 gap-1" role="group" aria-label="Herramientas de dibujo">
+          {HERRAMIENTAS_DIBUJO.map((herramienta: { id: HerramientaDibujo; etiqueta: string; simbolo: string }) => {
+            const herramientaActiva: boolean = dibujo.activo && dibujo.estilo.herramienta === herramienta.id;
+            return (
+              <button
+                key={herramienta.id}
+                type="button"
+                aria-pressed={herramientaActiva}
+                title={herramienta.etiqueta}
+                aria-label={herramienta.etiqueta}
+                onClick={(): void => elegirHerramientaDibujo(herramienta.id)}
+                className={`${CLASE_BOTON} px-0 text-[15px] ${
+                  herramientaActiva ? "border-violet-500 bg-violet-50 text-violet-700 dark:border-violet-400 dark:bg-violet-500/15 dark:text-violet-200" : ""
+                }`}
+              >
+                {herramienta.simbolo}
+              </button>
+            );
+          })}
+        </div>
+        <SelectorColor color={dibujo.estilo.color} etiqueta="Color de lo que se dibuja" onCambio={(color: string): void => dibujo.cambiarEstilo({ color })} />
+        <Segmentos
+          etiqueta="Grosor de lo que se dibuja"
+          opciones={GROSORES}
+          valor={opcionCercana(GROSORES, dibujo.estilo.grosor)}
+          onCambio={(valor: string): void => dibujo.cambiarEstilo({ grosor: Number(valor) })}
+        />
+        {conRelleno && (
+          <Interruptor etiqueta="Rellenar la forma" activo={dibujo.estilo.relleno} onCambio={(relleno: boolean): void => dibujo.cambiarEstilo({ relleno })}>
+            <span className="text-[11px]">Relleno</span>
+          </Interruptor>
+        )}
+      </Ajuste>
       {capas.length > 0 && (
         <ol className="flex flex-col gap-1">
           {capas.map((capa: Capa, indice: number) => {
@@ -187,7 +285,7 @@ export function AjustesCapas({ estado, duracion, leerCabezal, usarSeleccion, bus
         </ol>
       )}
       {activa && <EditorCapa capa={activa} leerCabezal={leerCabezal} onCambiar={(cambios: AjusteCapa): void => modificar(activa.id, cambios)} />}
-    </Ajuste>
+    </>
   );
 }
 
@@ -195,6 +293,26 @@ interface EditorCapaProps {
   capa: Capa;
   leerCabezal: () => number;
   onCambiar: (cambios: AjusteCapa) => void;
+}
+
+/** Color, grosor y relleno de una forma o un trazo. */
+function EditorAnotacion({ capa, onCambiar }: { capa: CapaAnotacion; onCambiar: (cambios: AjusteCapa) => void }): React.JSX.Element {
+  return (
+    <>
+      <SelectorColor color={capa.color} etiqueta="Color de la anotación" onCambio={(color: string): void => onCambiar({ color })} />
+      <Segmentos
+        etiqueta="Grosor de la anotación"
+        opciones={GROSORES}
+        valor={opcionCercana(GROSORES, capa.grosor)}
+        onCambio={(valor: string): void => onCambiar({ grosor: Number(valor) })}
+      />
+      {capa.tipo === "forma" && (capa.forma === "rectangulo" || capa.forma === "elipse") && (
+        <Interruptor etiqueta="Rellenar la forma" activo={capa.relleno} onCambio={(relleno: boolean): void => onCambiar({ relleno })}>
+          <span className="text-[11px]">Relleno</span>
+        </Interruptor>
+      )}
+    </>
+  );
 }
 
 /** Ajustes de la capa elegida: contenido, tamaño y momento en que aparece y desaparece. */
@@ -216,25 +334,8 @@ function EditorCapa({ capa, leerCabezal, onCambiar }: EditorCapaProps): React.JS
             valor={opcionCercana(TAMANOS_TEXTO, capa.tamano)}
             onCambio={(valor: string): void => onCambiar({ tamano: Number(valor) })}
           />
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Color del texto">
-            {COLORES_TEXTO.map((color: string) => (
-              <button
-                key={color}
-                type="button"
-                aria-label={`Color ${color}`}
-                aria-pressed={capa.color === color}
-                onClick={(): void => onCambiar({ color })}
-                className={`h-6 w-6 rounded-full border ${capa.color === color ? "ring-2 ring-violet-500 ring-offset-1" : "border-black/20 dark:border-white/30"}`}
-                style={{ backgroundColor: color }}
-              />
-            ))}
-            <input
-              type="color"
-              aria-label="Otro color"
-              value={capa.color}
-              onChange={(evento: React.ChangeEvent<HTMLInputElement>): void => onCambiar({ color: evento.target.value })}
-              className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
-            />
+          <div className="flex flex-wrap items-center gap-1">
+            <SelectorColor color={capa.color} etiqueta="Color del texto" onCambio={(color: string): void => onCambiar({ color })} />
             <span className="ml-auto">
               <Interruptor etiqueta="Recuadro oscuro detrás del texto" activo={capa.fondo} onCambio={(fondo: boolean): void => onCambiar({ fondo })}>
                 <span className="text-[11px]">Fondo</span>
@@ -242,6 +343,8 @@ function EditorCapa({ capa, leerCabezal, onCambiar }: EditorCapaProps): React.JS
             </span>
           </div>
         </>
+      ) : capa.tipo === "forma" || capa.tipo === "trazo" ? (
+        <EditorAnotacion capa={capa} onCambiar={onCambiar} />
       ) : (
         <Segmentos
           etiqueta="Ancho de la capa"

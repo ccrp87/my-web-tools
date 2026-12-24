@@ -27,8 +27,10 @@ import type { Transporte } from "./components/useTransporte";
 import { HERRAMIENTAS } from "./herramientas/registro";
 import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
-import { ajustarCapa } from "./lib/capas";
-import type { AjusteCapa, Capa } from "./lib/capas";
+import type { DatosAnotacion, EstiloDibujo } from "./lib/anotaciones";
+import { ajustarCapa, DURACION_CAPA_NUEVA, GROSOR_ANOTACION } from "./lib/capas";
+import type { AjusteCapa, Capa, DatosCapa } from "./lib/capas";
+import { siguienteId } from "./lib/lista";
 import { duracionFinal, resumenCambios } from "./lib/edicion";
 import type { AjustePista, Cambio, ClipUnido, Edicion, IdCambio, PistaAudio, Tramo } from "./lib/edicion";
 
@@ -101,6 +103,14 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   };
   const [idHerramienta, setIdHerramienta] = useState<IdHerramienta>("recortar");
   const [capaActiva, setCapaActiva] = useState<number | null>(null);
+  const siguienteIdCapaRef = useRef<number>(1);
+  const [estiloDibujo, setEstiloDibujo] = useState<EstiloDibujo>({
+    herramienta: "flecha",
+    color: "#ef4444",
+    grosor: GROSOR_ANOTACION.medio,
+    relleno: false,
+  });
+  const [dibujando, setDibujando] = useState<boolean>(false);
   const herramienta: DatosHerramienta =
     HERRAMIENTAS.find((datos: DatosHerramienta): boolean => datos.id === idHerramienta) ?? HERRAMIENTAS[0];
 
@@ -178,7 +188,29 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     buscar: transporte.buscar,
     capaActiva,
     elegirCapa: setCapaActiva,
+    anadirCapa: (datos: DatosCapa): number => anadirCapa(datos),
+    dibujo: {
+      estilo: estiloDibujo,
+      activo: dibujando,
+      cambiarEstilo: (cambios: Partial<EstiloDibujo>): void => setEstiloDibujo((actual: EstiloDibujo): EstiloDibujo => ({ ...actual, ...cambios })),
+      activar: setDibujando,
+    },
   };
+
+  function anadirCapa(datos: DatosCapa): number {
+    siguienteIdCapaRef.current = siguienteId(estado.edicion.capas, siguienteIdCapaRef.current);
+    const id: number = siguienteIdCapaRef.current++;
+    const duracion: number = proceso.duracion;
+    const crear = (intervalo: Tramo): Capa => ajustarCapa({ ...datos, id, inicio: intervalo.inicio, fin: intervalo.fin } as Capa, {}, duracion);
+    if (usarSeleccion) {
+      usarSeleccion((seleccion: Tramo, actual: Edicion): Partial<Edicion> => ({ capas: [...actual.capas, crear(seleccion)] }), "capa");
+    } else {
+      const inicio: number = Math.min(transporte.leerTiempo(), Math.max(0, duracion - DURACION_CAPA_NUEVA));
+      estado.cambiar({ capas: [...estado.edicion.capas, crear({ inicio, fin: inicio + DURACION_CAPA_NUEVA })] });
+    }
+    setCapaActiva(id);
+    return id;
+  }
 
   // Elegir una capa en la vista previa o la línea de tiempo abre su panel.
   const elegirCapa = (id: number): void => {
@@ -268,6 +300,10 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     if (evento.ctrlKey || evento.metaKey || evento.altKey) {
       return;
     }
+    if (evento.key === "Escape" && dibujando) {
+      setDibujando(false);
+      return;
+    }
     const hayVideo: boolean = proceso.url !== null && grabacion.estado !== "grabando";
     if (hayVideo && evento.key === " ") {
       if (evento.target instanceof HTMLButtonElement) {
@@ -339,6 +375,8 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             capaActiva={capaActiva}
             onElegirCapa={elegirCapa}
             onCambiarCapa={cambiarCapa}
+            dibujo={dibujando && idHerramienta === "capas" ? estiloDibujo : null}
+            onCrearAnotacion={(datos: DatosAnotacion): void => void anadirCapa(datos)}
           />
         </section>
         <aside className="flex min-h-0 flex-col border-t border-black/[.08] bg-background lg:w-72 lg:shrink-0 lg:border-t-0 lg:border-l dark:border-white/[.1]">
