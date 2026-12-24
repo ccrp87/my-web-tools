@@ -59,20 +59,36 @@ cámara. El archivo nunca sale del equipo.
 ## Herramientas (cada una suma un cambio)
 | Tecla | Herramienta | Ajustes | Cambio |
 |---|---|---|---|
-| R | Recortar | Campos «Inicio» y «Fin» (`m:ss.d` o segundos; Enter o salir aplica, Escape descarta), botón «Cabezal» en cada uno, «Volver al video entero» | Tramo (si no cubre todo el video) |
+| R | Recortar | Campos «Inicio» y «Fin» (`m:ss.d` o segundos; Enter o salir aplica, Escape descarta), botón «Cabezal» en cada uno, «Volver al video entero». «Quitar partes del medio»: «Eliminar selección» (o Supr) quita el tramo marcado y vuelve al video entero; lista de partes eliminadas (clic en el tiempo lleva el cabezal; ✕ la recupera) | Tramo (si no cubre todo el video) / Partes eliminadas |
 | S | Velocidad | 0,25× a 4× incluido 1×; muestra la duración final. El audio usa atempo, sin cambiar el tono | Velocidad |
 | T | Girar y voltear | Giro 0/90/180/270° horario; volteo horizontal y vertical (después del giro) | Giro |
 | A | Audio | Mantener o quitar; volumen 25/50/100/150/200 % | Sin audio / Volumen |
 | L | Subtítulos | Archivo SRT o VTT (se rechaza otro tipo o uno sin tiempos válidos); idioma español/inglés/portugués/francés | Subtítulos |
-| U | Unir clips | Lista de clips tras el video abierto: añadir, subir, bajar, quitar, con su duración. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps, y recibe la misma velocidad, giro y audio | Clips |
+| U | Unir clips | Lista de clips insertados: añadir, subir, bajar, quitar, con su duración. Cada clip entra en un segundo del principal («Entra: en m:ss.d», botones «Cabezal» y «Al final») o al final. Al añadirlos entran en el cabezal si no está en 0. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps, y recibe la misma velocidad, giro y audio | Clips |
 
 Al cambiar de herramienta no se pierde nada. Cualquier cambio de la
 edición, del tramo o de las opciones de exportación descarta el
 resultado anterior.
 
+## Línea de tiempo
+- Partes eliminadas: franjas rojas rayadas. Se arrastran enteras (o ← y
+  → con foco), se estiran por sus bordes y ✕ (o Supr con foco) las
+  recupera. La vista previa las salta al reproducir.
+- «Borrar zona» (botón de la barra de reproducción) o Mayús+arrastrar:
+  arrastrar sobre la pista marca una zona nueva para borrar (mínimo
+  0,1 s). Un clic sin arrastrar mueve el cabezal.
+- Clips insertados: marca fucsia con su número en el punto de entrada;
+  se arrastra (o ← y → con foco). Los de «al final» tienen marca
+  discontinua al final del video: arrastrarla les da punto de entrada.
+- La vista previa no reproduce los clips: solo el video abierto.
+
 ## Exportar (un solo comando de FFmpeg)
-El orden es: tramo (`-ss`/`-t` de entrada), luego unión de clips,
-velocidad, giro y volteo, y por último la codificación.
+El orden es: tramo (`-ss`/`-t` de entrada), luego el principal se parte
+en piezas (sin las partes eliminadas, cortado en los puntos de
+inserción) intercaladas con los clips y unidas con `concat`, velocidad,
+giro y volteo, y por último la codificación. Sin clips, el principal no
+se reescala. Los subtítulos se mueven con las piezas: los de partes
+eliminadas desaparecen y un clip parte en dos el que cruza su entrada.
 
 | Tipo | Opciones | Salida |
 |---|---|---|
@@ -121,6 +137,7 @@ En otro caso se muestra «No se pudo exportar el video…».
 - Espacio: reproducir/pausar.
 - ← / →: fotograma anterior/siguiente.
 - I / O: entrada/salida del tramo en el cabezal.
+- Supr o Retroceso: eliminar el tramo marcado.
 - R, S, T, A, L, U: elegir herramienta.
 - Ctrl+Z: deshacer. Ctrl+Y o Ctrl+Mayús+Z: rehacer (no mientras exporta).
 
@@ -134,6 +151,10 @@ En otro caso se muestra «No se pudo exportar el video…».
 - WebM de MediaRecorder con duración `Infinity`: se fuerza un salto al
   final para conocer la duración real.
 - Tramo vacío o invertido: exportar se bloquea con el motivo.
+- Todo el tramo eliminado: bloqueado con «No queda nada que exportar…».
+- Partes eliminadas que se solapan: cuentan como una sola.
+- Clip que entra dentro de una parte eliminada: entra justo después de ella.
+- Clip guardado sin duración conocida: se vuelve a medir al recargar.
 - GIF de más de 30 s de duración final: bloqueado con el motivo.
 - Imagen antes de cargar el video: error.
 - Video sin pista de audio al exportar audio: error explicativo.

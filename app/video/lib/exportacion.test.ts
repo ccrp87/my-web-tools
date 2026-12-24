@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { argumentosExportacion } from "./exportacion";
 import type { PlanExportacion } from "./exportacion";
 import { buscarFormato, FORMATOS_AUDIO } from "./formatos";
+import { ordenPiezas } from "./piezas";
 
 const BASE: PlanExportacion = {
   tramo: null,
@@ -12,6 +13,7 @@ const BASE: PlanExportacion = {
   conAudio: true,
   volumen: 1,
   clips: 0,
+  piezas: ordenPiezas(10, []),
   tamano: { ancho: 640, alto: 360 },
   idiomaSubtitulos: null,
   salida: { tipo: "video", contenedor: "mp4", calidad: "media", resolucion: "original" },
@@ -63,11 +65,13 @@ describe("argumentosExportacion: video", () => {
     const args: string[] = argumentosExportacion("in.mp4", ["c1.mp4", "c2.mov"], "out.mp4", {
       ...BASE,
       clips: 2,
+      piezas: ordenPiezas(10, [null, null]),
       velocidad: 1.5,
       tamano: { ancho: 1281, alto: 721 },
     });
     expect(args.slice(0, 6)).toEqual(["-i", "in.mp4", "-i", "c1.mp4", "-i", "c2.mov"]);
     const grafo: string = filtro(args);
+    expect(grafo).toContain("[0:v]trim=start=0.000:end=10.000,setpts=PTS-STARTPTS,scale=1280:720:force_original_aspect_ratio=decrease");
     expect(grafo).toContain("[2:v]scale=1280:720:force_original_aspect_ratio=decrease");
     expect(grafo).toContain("[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vu][au]");
     expect(grafo).toContain("[vu]setpts=PTS/1.5,format=yuv420p[v]");
@@ -78,10 +82,39 @@ describe("argumentosExportacion: video", () => {
     const args: string[] = argumentosExportacion("in.mp4", ["c1.mp4", "subs.srt"], "out.mkv", {
       ...BASE,
       clips: 1,
+      piezas: ordenPiezas(10, [null]),
       idiomaSubtitulos: "eng",
       salida: { tipo: "video", contenedor: "mkv", calidad: "media", resolucion: "original" },
     });
     expect(args).toEqual(expect.arrayContaining(["-map", "2:0", "-c:s", "srt", "-metadata:s:s:0", "language=eng"]));
+  });
+
+  it("inserta un clip en mitad del principal partiéndolo en dos", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["c1.mp4"], "out.mp4", {
+      ...BASE,
+      clips: 1,
+      piezas: ordenPiezas(10, [4]),
+    });
+    const grafo: string = filtro(args);
+    expect(grafo).toContain("[0:v]split=2[m0][m1]");
+    expect(grafo).toContain("[0:a]asplit=2[n0][n1]");
+    expect(grafo).toContain("[m0]trim=start=0.000:end=4.000,setpts=PTS-STARTPTS,scale=");
+    expect(grafo).toContain("[1:v]scale=");
+    expect(grafo).toContain("[m1]trim=start=4.000:end=10.000,setpts=PTS-STARTPTS,scale=");
+    expect(grafo).toContain("[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vu][au]");
+  });
+
+  it("quita partes del medio sin reescalar cuando no hay clips", () => {
+    const args: string[] = argumentosExportacion("in.mp4", [], "out.mp4", {
+      ...BASE,
+      piezas: ordenPiezas(10, [], [{ desde: 2, hasta: 5 }]),
+    });
+    const grafo: string = filtro(args);
+    expect(grafo).toContain("[m0]trim=start=0.000:end=2.000,setpts=PTS-STARTPTS[v0]");
+    expect(grafo).toContain("[n1]atrim=start=5.000:end=10.000,asetpts=PTS-STARTPTS[a1]");
+    expect(grafo).toContain("[v0][a0][v1][a1]concat=n=2:v=1:a=1[vu][au]");
+    expect(grafo).not.toContain("scale=");
+    expect(args).toEqual(expect.arrayContaining(["-map", "[a]"]));
   });
 
   it("omite los subtítulos en AVI", () => {
@@ -122,6 +155,7 @@ describe("argumentosExportacion: otros formatos", () => {
     const args: string[] = argumentosExportacion("in.mp4", ["c1.mp4"], "out.wav", {
       ...BASE,
       clips: 1,
+      piezas: ordenPiezas(10, [null]),
       velocidad: 0.5,
       salida: { tipo: "audio", formato: buscarFormato(FORMATOS_AUDIO, "wav"), bitrateKbps: 192 },
     });

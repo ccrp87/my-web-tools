@@ -23,6 +23,11 @@ export interface LimiteReproduccion {
   fin: number;
 }
 
+/** Parte saltada que contiene `segundo`, si la hay. */
+function parteSaltada(saltos: readonly LimiteReproduccion[], segundo: number): LimiteReproduccion | undefined {
+  return saltos.find((parte: LimiteReproduccion): boolean => segundo >= parte.inicio && segundo < parte.fin - 0.01);
+}
+
 /** Margen para considerar que el cabezal ya llegó a la salida del tramo. */
 const MARGEN_FIN_SEGUNDOS: number = 0.05;
 
@@ -44,22 +49,26 @@ export interface Transporte {
 /**
  * Controles de reproducción de la vista previa: cabezal, play/pausa y fotograma
  * a fotograma. Con `limite`, reproducir empieza en la entrada si el cabezal
- * está fuera del tramo y se detiene justo en la salida.
+ * está fuera del tramo y se detiene justo en la salida. Las partes de `saltos`
+ * (eliminadas de la edición) se saltan al reproducir.
  */
 export function useTransporte(
   videoRef: RefObject<HTMLVideoElement | null>,
   fijarDuracion: (segundos: number) => void,
   limite: LimiteReproduccion | null,
+  saltos: readonly LimiteReproduccion[] = [],
 ): Transporte {
   const [tiempo, setTiempo] = useState<number>(0);
   const [reproduciendo, setReproduciendo] = useState<boolean>(false);
   const [dimensiones, setDimensiones] = useState<Dimensiones | null>(null);
   const refFinTramo = useRef<number | null>(null);
   const refLimite = useRef<LimiteReproduccion | null>(limite);
+  const refSaltos = useRef<readonly LimiteReproduccion[]>(saltos);
 
   useEffect(() => {
     refLimite.current = limite;
-  }, [limite]);
+    refSaltos.current = saltos;
+  }, [limite, saltos]);
 
   // timeupdate llega ~4 veces por segundo: se vigila la salida en cada cuadro para no pasarse.
   useEffect(() => {
@@ -69,6 +78,10 @@ export function useTransporte(
     }
     let cuadro: number = 0;
     const vigilar = (): void => {
+      const salto: LimiteReproduccion | undefined = parteSaltada(refSaltos.current, video.currentTime);
+      if (salto) {
+        video.currentTime = salto.fin;
+      }
       const fin: number | null = refFinTramo.current ?? refLimite.current?.fin ?? null;
       if (fin !== null && video.currentTime >= fin) {
         refFinTramo.current = null;
@@ -131,6 +144,10 @@ export function useTransporte(
       const tramo: LimiteReproduccion | null = refLimite.current;
       if (tramo && (video.currentTime < tramo.inicio || video.currentTime >= tramo.fin - MARGEN_FIN_SEGUNDOS)) {
         video.currentTime = tramo.inicio;
+      }
+      const salto: LimiteReproduccion | undefined = parteSaltada(refSaltos.current, video.currentTime);
+      if (salto) {
+        video.currentTime = salto.fin;
       }
       void video.play();
     } else {

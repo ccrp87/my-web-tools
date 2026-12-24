@@ -27,7 +27,7 @@ import { HERRAMIENTAS } from "./herramientas/registro";
 import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
 import { duracionFinal, resumenCambios } from "./lib/edicion";
-import type { Cambio, Edicion, IdCambio, Tramo } from "./lib/edicion";
+import type { Cambio, ClipUnido, Edicion, IdCambio, Tramo } from "./lib/edicion";
 
 /** Lo que se guarda en el historial: la edición y el tramo marcado. */
 interface Instantanea {
@@ -105,7 +105,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     rangoBase.valido && !tramoEsCompleto(rangoBase, proceso.duracion) ? { inicio: rangoBase.inicio, fin: rangoBase.fin } : null;
   const tramoEfectivo: Tramo = tramo ?? { inicio: 0, fin: proceso.duracion };
   // La vista previa solo reproduce el tramo marcado.
-  const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion, tramo);
+  const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion, tramo, estadoBase.edicion.eliminados);
   // Mover el tramo descarta el resultado anterior, venga de las asas, del panel o de I/O.
   const rango: Rango = {
     ...rangoBase,
@@ -150,7 +150,35 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const cambios: Cambio[] = resumenCambios(tramo, estado.edicion);
   const cambiosActivos: ReadonlySet<IdCambio> = new Set<IdCambio>(cambios.map((cambio: Cambio): IdCambio => cambio.id));
   const procesando: boolean = proceso.estado === "procesando";
-  const contexto: ContextoHerramienta = { estado, rango, duracion: proceso.duracion, leerCabezal: transporte.leerTiempo };
+  // Quitar la selección es un solo paso del historial: suma la parte eliminada y vuelve al video entero.
+  const eliminarSeleccion: (() => void) | null =
+    tramo !== null && !procesando
+      ? (): void => {
+          historial.registrar(instantanea(), "eliminar");
+          estadoBase.cambiar({ eliminados: [...estadoBase.edicion.eliminados, tramo] });
+          rangoBase.fijar(0, proceso.duracion);
+          proceso.invalidar();
+        }
+      : null;
+  const contexto: ContextoHerramienta = {
+    estado,
+    rango,
+    duracion: proceso.duracion,
+    leerCabezal: transporte.leerTiempo,
+    eliminarSeleccion,
+    buscar: transporte.buscar,
+  };
+
+  const moverClip = (id: number, posicion: number): void => {
+    estado.cambiar({
+      clips: estado.edicion.clips.map((clip: ClipUnido): ClipUnido => (clip.id === id ? { ...clip, posicion } : clip)),
+    });
+  };
+
+  // Mover, estirar, recuperar o marcar zonas borradas desde la línea de tiempo.
+  const cambiarEliminados = (eliminados: readonly Tramo[]): void => {
+    estado.cambiar({ eliminados });
+  };
 
   const deshacer = (cambio: Cambio): void => {
     if (cambio.id === "tramo") {
@@ -219,6 +247,9 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     } else if (hayVideo && (evento.key === "ArrowLeft" || evento.key === "ArrowRight")) {
       evento.preventDefault();
       transporte.paso(evento.key === "ArrowLeft" ? -1 : 1);
+    } else if (hayVideo && (evento.key === "Delete" || evento.key === "Backspace") && eliminarSeleccion) {
+      evento.preventDefault();
+      eliminarSeleccion();
     } else if (hayVideo && !procesando && (evento.key === "i" || evento.key === "I")) {
       rango.fijar(transporte.leerTiempo(), rango.fin);
     } else if (hayVideo && !procesando && (evento.key === "o" || evento.key === "O")) {
@@ -266,6 +297,8 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             edicion={estado.edicion}
             onArchivos={recibirArchivos}
             grabacion={grabacion}
+            onMoverClip={moverClip}
+            onCambiarEliminados={cambiarEliminados}
           />
         </section>
         <aside className="flex min-h-0 flex-col border-t border-black/[.08] bg-background lg:w-72 lg:shrink-0 lg:border-t-0 lg:border-l dark:border-white/[.1]">

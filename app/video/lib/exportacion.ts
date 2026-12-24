@@ -1,6 +1,7 @@
 import { cadenaAtempo, filtroTransformacion, par } from "./argumentos";
 import type { Rotacion } from "./argumentos";
 import type { FormatoAudio } from "./formatos";
+import type { Pieza } from "./piezas";
 
 /**
  * Comando único de FFmpeg que aplica toda la edición acumulada (tramo, clips,
@@ -71,6 +72,11 @@ export interface PlanExportacion {
   volumen: number;
   /** Cantidad de clips unidos; son los primeros archivos adicionales. */
   clips: number;
+  /**
+   * Orden del resultado: trozos del principal (relativos al tramo) y clips.
+   * Una sola pieza del principal entero equivale a no cortar nada.
+   */
+  piezas: readonly Pieza[];
   /** Tamaño al que se encajan los clips unidos (el del video principal). */
   tamano: { ancho: number; alto: number };
   /** Idioma de la pista de subtítulos (último archivo adicional), o `null` sin subtítulos. */
@@ -136,30 +142,70 @@ interface Grafo {
   audio: string | null;
 }
 
-/** Une el principal con los clips (encajados al mismo tamaño y fps) o deja las pistas tal cual. */
+/** Indica si el resultado es el principal entero, sin cortes ni clips. */
+function principalEntero(plan: PlanExportacion): boolean {
+  return plan.clips === 0 && plan.piezas.length === 1 && plan.piezas[0].tipo === "principal";
+}
+
+/** Etiquetas de las copias de una pista para usarla en varias piezas (`split`/`asplit`). */
+function copias(filtros: string[], origen: string, filtro: "split" | "asplit", prefijo: string, cantidad: number): string[] {
+  if (cantidad === 1) {
+    return [origen];
+  }
+  const etiquetas: string[] = Array.from({ length: cantidad }, (_: unknown, indice: number): string => `[${prefijo}${indice}]`);
+  filtros.push(`${origen}${filtro}=${cantidad}${etiquetas.join("")}`);
+  return etiquetas;
+}
+
+/**
+ * Corta el principal en sus piezas y las concatena con los clips en el orden
+ * del plan. Con clips, cada pieza se encaja al tamaño del principal a 30 fps.
+ */
 function grafoUnion(plan: PlanExportacion, conVideo: boolean, conAudio: boolean): Grafo {
-  if (plan.clips === 0) {
+  if (principalEntero(plan)) {
     return { filtros: [], video: "[0:v]", audio: conAudio ? "[0:a]" : null };
   }
   const ancho: number = par(plan.tamano.ancho);
   const alto: number = par(plan.tamano.alto);
+  const encaje: string =
+    plan.clips > 0
+      ? `,scale=${ancho}:${alto}:force_original_aspect_ratio=decrease,pad=${ancho}:${alto}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p`
+      : "";
+  const formatoAudio: string = plan.clips > 0 ? ",aresample=44100,aformat=channel_layouts=stereo" : "";
+  const trozos: number = plan.piezas.filter((pieza: Pieza): boolean => pieza.tipo === "principal").length;
   const filtros: string[] = [];
+  const videos: string[] = conVideo ? copias(filtros, "[0:v]", "split", "m", trozos) : [];
+  const audios: string[] = conAudio ? copias(filtros, "[0:a]", "asplit", "n", trozos) : [];
   const pares: string[] = [];
-  for (let indice: number = 0; indice <= plan.clips; indice += 1) {
+  let trozo: number = 0;
+
+  plan.piezas.forEach((pieza: Pieza, indice: number): void => {
+    const recorte: { video: string; audio: string } | null =
+      pieza.tipo === "principal"
+        ? {
+            video: `trim=start=${segundos(pieza.desde)}:end=${segundos(pieza.hasta)},setpts=PTS-STARTPTS`,
+            audio: `atrim=start=${segundos(pieza.desde)}:end=${segundos(pieza.hasta)},asetpts=PTS-STARTPTS`,
+          }
+        : null;
+    const origenVideo: string = pieza.tipo === "principal" ? videos[trozo] : `[${pieza.indice + 1}:v]`;
+    const origenAudio: string = pieza.tipo === "principal" ? audios[trozo] : `[${pieza.indice + 1}:a]`;
     if (conVideo) {
-      filtros.push(
-        `[${indice}:v]scale=${ancho}:${alto}:force_original_aspect_ratio=decrease,` +
-          `pad=${ancho}:${alto}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${indice}]`,
-      );
+      const cadena: string = recorte ? `${recorte.video}${encaje}` : encaje.slice(1);
+      filtros.push(`${origenVideo}${cadena || "null"}[v${indice}]`);
       pares.push(`[v${indice}]`);
     }
     if (conAudio) {
-      filtros.push(`[${indice}:a]aresample=44100,aformat=channel_layouts=stereo[a${indice}]`);
+      const cadena: string = recorte ? `${recorte.audio}${formatoAudio}` : formatoAudio.slice(1);
+      filtros.push(`${origenAudio}${cadena || "anull"}[a${indice}]`);
       pares.push(`[a${indice}]`);
     }
-  }
+    if (pieza.tipo === "principal") {
+      trozo += 1;
+    }
+  });
+
   const salidas: string = `${conVideo ? "[vu]" : ""}${conAudio ? "[au]" : ""}`;
-  filtros.push(`${pares.join("")}concat=n=${plan.clips + 1}:v=${conVideo ? 1 : 0}:a=${conAudio ? 1 : 0}${salidas}`);
+  filtros.push(`${pares.join("")}concat=n=${plan.piezas.length}:v=${conVideo ? 1 : 0}:a=${conAudio ? 1 : 0}${salidas}`);
   return { filtros, video: "[vu]", audio: conAudio ? "[au]" : null };
 }
 
@@ -223,7 +269,7 @@ export function argumentosExportacion(
 
   if (conAudio) {
     const cadena: string | null = cadenaAudio(plan);
-    if (cadena === null && plan.clips === 0) {
+    if (cadena === null && principalEntero(plan)) {
       // Sin filtros de audio se copia la pista si existe: un video mudo no falla.
       mapas.push("-map", destino.tipo === "audio" ? "0:a" : "0:a?");
     } else {

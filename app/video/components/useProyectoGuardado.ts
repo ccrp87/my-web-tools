@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IdHerramienta } from "../herramientas/tipos";
+import { leerDuracion } from "../lib/duracionVideo";
+import { completarEdicion } from "../lib/edicion";
 import type { ClipUnido, Edicion } from "../lib/edicion";
 import { borrarProyecto, guardarRegistro, leerRegistro } from "../lib/proyectoGuardado";
 
@@ -51,8 +53,15 @@ async function leerProyecto(): Promise<ProyectoRecuperado | null> {
   if (!archivo || !estado) {
     return null;
   }
-  const clips: readonly ClipUnido[] = (await leerRegistro<readonly ClipUnido[]>("clips")) ?? [];
-  return { archivo, edicion: { ...estado.edicion, clips }, inicio: estado.inicio, fin: estado.fin, herramienta: estado.herramienta };
+  const guardados: readonly ClipUnido[] = (await leerRegistro<readonly ClipUnido[]>("clips")) ?? [];
+  // Un clip guardado antes de conocer su duración se vuelve a medir.
+  const clips: ClipUnido[] = await Promise.all(
+    guardados.map(
+      async (clip: ClipUnido): Promise<ClipUnido> =>
+        clip.duracion === null ? { ...clip, duracion: await leerDuracion(clip.archivo) } : clip,
+    ),
+  );
+  return { archivo, edicion: completarEdicion({ ...estado.edicion, clips }), inicio: estado.inicio, fin: estado.fin, herramienta: estado.herramienta };
 }
 
 /**

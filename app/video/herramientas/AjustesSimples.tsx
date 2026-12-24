@@ -1,17 +1,20 @@
 "use client";
 
 import { AjusteTramo } from "../components/AjusteTramo";
-import { Ajuste, Interruptor, Segmentos } from "../components/Controles";
+import { Ajuste, CLASE_BOTON, CLASE_BOTON_ICONO, Interruptor, Segmentos } from "../components/Controles";
 import type { OpcionSegmento } from "../components/Controles";
 import { IconoVideo } from "../components/IconoVideo";
 import { formatearTiempoPreciso } from "../lib/archivos";
 import type { Rotacion } from "../lib/argumentos";
 import { duracionFinal } from "../lib/edicion";
+import type { Tramo } from "../lib/edicion";
 import type { ContextoHerramienta } from "./tipos";
 
 /** Ajustes de Recortar, Velocidad, Girar y Audio: cada uno modifica una parte de la edición. */
 
-export function AjustesRecortar({ rango, duracion, leerCabezal }: ContextoHerramienta): React.JSX.Element {
+export function AjustesRecortar({ estado, rango, duracion, leerCabezal, eliminarSeleccion, buscar }: ContextoHerramienta): React.JSX.Element {
+  const { edicion, cambiar } = estado;
+  const eliminados: Tramo[] = [...edicion.eliminados].sort((a: Tramo, b: Tramo): number => a.inicio - b.inicio);
   return (
     <>
       <AjusteTramo
@@ -23,6 +26,43 @@ export function AjustesRecortar({ rango, duracion, leerCabezal }: ContextoHerram
       <p className="text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
         Arrastra las asas amarillas para cambiar la entrada o la salida, o arrastra la zona amarilla para mover el tramo entero sin cambiar su duración. También puedes pulsar I y O con el cabezal en su sitio.
       </p>
+      <Ajuste
+        titulo="Quitar partes del medio"
+        nota="Marca con I y O la parte que sobra y pulsa «Eliminar selección» (o Supr). Queda rayada en rojo en la línea de tiempo, la vista previa la salta y no se exporta."
+      >
+        <button type="button" disabled={eliminarSeleccion === null} onClick={eliminarSeleccion ?? undefined} className={CLASE_BOTON}>
+          <IconoVideo nombre="cerrar" tamano={12} />
+          Eliminar selección <kbd className="text-[10px] text-zinc-500">Supr</kbd>
+        </button>
+        {eliminados.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {eliminados.map((parte: Tramo) => (
+              <li
+                key={`${parte.inicio}-${parte.fin}`}
+                className="flex items-center gap-1 rounded-md border border-red-500/30 py-0.5 pr-0.5 pl-1 text-[12px] tabular-nums"
+              >
+                <button
+                  type="button"
+                  title="Llevar el cabezal a esta parte"
+                  onClick={(): void => buscar(parte.inicio)}
+                  className="min-w-0 flex-1 rounded px-1 text-left hover:bg-black/[.04] dark:hover:bg-white/[.06]"
+                >
+                  {formatearTiempoPreciso(parte.inicio)} – {formatearTiempoPreciso(parte.fin)}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Recuperar ${formatearTiempoPreciso(parte.inicio)} – ${formatearTiempoPreciso(parte.fin)}`}
+                  title="Recuperar esta parte"
+                  onClick={(): void => cambiar({ eliminados: edicion.eliminados.filter((otra: Tramo): boolean => otra !== parte) })}
+                  className={`${CLASE_BOTON_ICONO} h-6 w-6`}
+                >
+                  <IconoVideo nombre="cerrar" tamano={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Ajuste>
     </>
   );
 }

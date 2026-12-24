@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { ZonaArchivos } from "../../imagen/components/ZonaArchivos";
 import { transformacionCss } from "../lib/edicion";
-import type { Edicion } from "../lib/edicion";
+import type { ClipUnido, Edicion, Tramo } from "../lib/edicion";
 import type { Cue } from "../lib/subtitulos";
 import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
 import { CLASE_BOTON, CLASE_BOTON_ICONO } from "./Controles";
 import { IconoVideo } from "./IconoVideo";
 import { LineaTiempo } from "./LineaTiempo";
+import type { MarcaClip } from "./LineaTiempo";
 import { VistaGrabacion } from "./VistaGrabacion";
 import type { FuenteGrabacion, Grabacion } from "./useGrabacion";
 import type { ProcesoVideo } from "./useProcesoVideo";
@@ -25,11 +26,39 @@ interface LienzoVideoProps {
   edicion: Edicion;
   onArchivos: (aceptados: File[], rechazados: number) => void;
   grabacion: Grabacion;
+  /** Cambia el punto donde entra un clip insertado. */
+  onMoverClip: (id: number, posicion: number) => void;
+  /** Reemplaza las partes eliminadas (al moverlas, estirarlas, recuperarlas o marcar una nueva). */
+  onCambiarEliminados: (eliminados: readonly Tramo[]) => void;
+}
+
+/** Marcas de los clips; los de «al final» se dibujan al final del video para poder arrastrarlos. */
+function marcasClips(clips: readonly ClipUnido[], duracion: number): MarcaClip[] {
+  return clips.map(
+    (clip: ClipUnido, indice: number): MarcaClip => ({
+      id: clip.id,
+      numero: indice + 1,
+      nombre: clip.archivo.name,
+      posicion: clip.posicion ?? duracion,
+      alFinal: clip.posicion === null,
+    }),
+  );
 }
 
 /** Zona central: vista previa del video sobre el fondo del lienzo y la barra de transporte con la línea de tiempo. */
-export function LienzoVideo({ proceso, videoRef, transporte, rango, edicion, onArchivos, grabacion }: LienzoVideoProps): React.JSX.Element {
+export function LienzoVideo({
+  proceso,
+  videoRef,
+  transporte,
+  rango,
+  edicion,
+  onArchivos,
+  grabacion,
+  onMoverClip,
+  onCambiarEliminados,
+}: LienzoVideoProps): React.JSX.Element {
   const ocupado: boolean = proceso.estado === "procesando";
+  const [modoBorrar, setModoBorrar] = useState<boolean>(false);
   const marcoRef = useRef<HTMLDivElement | null>(null);
   const marco: Dimensiones | null = useTamanoElemento(marcoRef, proceso.url);
   const { velocidad, conAudio, volumen } = edicion;
@@ -149,6 +178,16 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, edicion, onA
             {formatearTiempoPreciso(transporte.tiempo)} / {formatearTiempoPreciso(proceso.duracion)}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              disabled={ocupado}
+              aria-pressed={modoBorrar}
+              onClick={(): void => setModoBorrar((activo: boolean): boolean => !activo)}
+              title="Arrastra en la línea de tiempo para marcar la zona que se borra (también Mayús+arrastrar)"
+              className={`${CLASE_BOTON} ${modoBorrar ? "border-red-600 bg-red-600 text-white hover:bg-red-700 dark:border-red-500 dark:bg-red-600" : ""}`}
+            >
+              Borrar zona
+            </button>
             <button type="button" disabled={ocupado} onClick={fijarEntrada} title="Marca la entrada en el cabezal (I)" className={CLASE_BOTON}>
               Entrada <kbd className="text-[10px] text-zinc-500">I</kbd>
             </button>
@@ -168,6 +207,11 @@ export function LienzoVideo({ proceso, videoRef, transporte, rango, edicion, onA
             onBuscar={transporte.buscar}
             rango={rango}
             deshabilitado={ocupado}
+            eliminados={edicion.eliminados}
+            clips={marcasClips(edicion.clips, proceso.duracion)}
+            onMoverClip={onMoverClip}
+            onCambiarEliminados={onCambiarEliminados}
+            modoBorrar={modoBorrar}
           />
         </div>
       </div>
