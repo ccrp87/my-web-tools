@@ -443,6 +443,54 @@ export async function updateDriveFile(
   }
 }
 
+/** Destino de una subida binaria: un archivo que se sobrescribe o uno nuevo (en una carpeta o en la raíz). */
+export type DestinoSubidaDrive = { fileId: string; fileName: string } | { fileName: string; folderId?: string };
+
+/**
+ * Sube un archivo binario (p. ej. un ZIP de cientos de MB) con la subida
+ * reanudable de Drive: una petición abre la sesión con los metadatos y otra
+ * envía el contenido. Crea el archivo o sobrescribe el indicado.
+ */
+export async function uploadDriveBlob(
+  accessToken: string,
+  content: Blob,
+  mimeType: string,
+  destination: DestinoSubidaDrive,
+): Promise<DrivePickedFile> {
+  const isUpdate: boolean = "fileId" in destination;
+  const url: string = isUpdate
+    ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent((destination as { fileId: string }).fileId)}?uploadType=resumable&fields=id,name`
+    : "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name";
+  const folderId: string | undefined = "folderId" in destination ? destination.folderId : undefined;
+  const metadata: { name: string; mimeType?: string; parents?: string[] } = isUpdate
+    ? { name: destination.fileName }
+    : folderId
+      ? { name: destination.fileName, mimeType, parents: [folderId] }
+      : { name: destination.fileName, mimeType };
+  const session = await fetch(url, {
+    method: isUpdate ? "PATCH" : "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": mimeType,
+      "X-Upload-Content-Length": String(content.size),
+    },
+    body: JSON.stringify(metadata),
+  });
+  if (!session.ok) {
+    throw new GoogleDriveHttpError("No se pudo guardar el archivo en Google Drive.", session.status);
+  }
+  const uploadUrl: string | null = session.headers.get("Location");
+  if (!uploadUrl) {
+    throw new Error("Google Drive no devolvió la dirección de subida.");
+  }
+  const upload = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": mimeType }, body: content });
+  if (!upload.ok) {
+    throw new GoogleDriveHttpError("No se pudo guardar el archivo en Google Drive.", upload.status);
+  }
+  return (await upload.json()) as DrivePickedFile;
+}
+
 export function createDbmlFileInDrive(
   accessToken: string,
   fileName: string,
@@ -579,4 +627,17 @@ export async function downloadDriveFileContent(
     throw new GoogleDriveHttpError("No se pudo descargar el archivo desde Google Drive.", response.status);
   }
   return response.text();
+}
+
+/** Descarga un archivo de Drive como binario (Blob). */
+export async function downloadDriveFileBlob(accessToken: string, fileId: string): Promise<Blob> {
+  const response = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+
+  if (!response.ok) {
+    throw new GoogleDriveHttpError("No se pudo descargar el archivo desde Google Drive.", response.status);
+  }
+  return response.blob();
 }

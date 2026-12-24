@@ -7,12 +7,14 @@
 import {
   clearGoogleDriveAccessToken,
   createDriveFile,
+  downloadDriveFileBlob,
   downloadDriveFileContent,
   getGoogleDriveAccessToken,
   GoogleDriveHttpError,
   openGoogleDriveFilePicker,
   peekGoogleDriveAccessToken,
   updateDriveFileWithName,
+  uploadDriveBlob,
 } from "./googleDrive";
 import type { DrivePickedFile } from "./googleDrive";
 import { readGoogleDriveAccount } from "./googleDriveAccount";
@@ -90,7 +92,8 @@ export function recordarUltimaCarpeta(clave: string, carpeta: DrivePickedFile | 
 
 export interface DocumentoParaDrive {
   nombreArchivo: string;
-  contenido: string;
+  /** Texto, o un binario que se sube con la subida reanudable. */
+  contenido: string | Blob;
   tipoMime: string;
   /** Archivo ya vinculado; si se borró en Drive se crea otro. */
   idExistente: string | null;
@@ -110,7 +113,11 @@ export function subirDocumentoADrive(
     const { nombreArchivo, contenido, tipoMime, idExistente, claveCarpeta } = documento;
     if (idExistente) {
       try {
-        await updateDriveFileWithName(accessToken, idExistente, nombreArchivo, contenido, tipoMime);
+        if (typeof contenido === "string") {
+          await updateDriveFileWithName(accessToken, idExistente, nombreArchivo, contenido, tipoMime);
+        } else {
+          await uploadDriveBlob(accessToken, contenido, tipoMime, { fileId: idExistente, fileName: nombreArchivo });
+        }
         return { id: idExistente, name: nombreArchivo };
       } catch (error: unknown) {
         if (!esArchivoDriveInexistente(error)) {
@@ -123,7 +130,10 @@ export function subirDocumentoADrive(
       return null;
     }
     try {
-      const creado: DrivePickedFile = await createDriveFile(accessToken, nombreArchivo, contenido, tipoMime, carpeta.id);
+      const creado: DrivePickedFile =
+        typeof contenido === "string"
+          ? await createDriveFile(accessToken, nombreArchivo, contenido, tipoMime, carpeta.id)
+          : await uploadDriveBlob(accessToken, contenido, tipoMime, { fileName: nombreArchivo, folderId: carpeta.id });
       recordarUltimaCarpeta(claveCarpeta, carpeta);
       return creado;
     } catch (error: unknown) {
@@ -177,6 +187,24 @@ export function abrirDocumentoDeDrive(tiposMime: string, titulo: string): Promis
       return null;
     }
     const contenido: string = await downloadDriveFileContent(accessToken, elegido.id);
+    return { id: elegido.id, nombre: elegido.name, contenido };
+  });
+}
+
+export interface ArchivoBinarioDescargado {
+  id: string;
+  nombre: string;
+  contenido: Blob;
+}
+
+/** Como `abrirDocumentoDeDrive`, pero descarga el archivo como binario. */
+export function abrirArchivoBinarioDeDrive(tiposMime: string, titulo: string): Promise<ArchivoBinarioDescargado | null> {
+  return conTokenDeDrive(async (accessToken: string): Promise<ArchivoBinarioDescargado | null> => {
+    const elegido: DrivePickedFile | null = await openGoogleDriveFilePicker(accessToken, tiposMime, titulo);
+    if (!elegido) {
+      return null;
+    }
+    const contenido: Blob = await downloadDriveFileBlob(accessToken, elegido.id);
     return { id: elegido.id, nombre: elegido.name, contenido };
   });
 }

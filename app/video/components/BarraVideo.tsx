@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { ThemeToggle } from "../../theme/ThemeToggle";
-import { ACCEPT_VIDEO } from "../lib/archivos";
+import { ACCEPT_VIDEO, ACCEPTED_VIDEO_EXTENSIONS } from "../lib/archivos";
+import { elegirArchivos } from "../lib/archivosRecordados";
 import { IconoVideo } from "./IconoVideo";
 import type { NombreIconoVideo } from "./IconoVideo";
 import type { FuenteGrabacion } from "./useGrabacion";
@@ -20,6 +21,15 @@ interface BarraVideoProps {
   onGrabar: ((fuente: FuenteGrabacion) => void) | null;
   onDescargar: () => void;
   onCerrar: () => void;
+  /** Acciones del proyecto `.vproy` (guardar requiere un video abierto). */
+  proyecto: AccionesProyecto;
+}
+
+export interface AccionesProyecto {
+  guardarEnDrive: () => void;
+  descargar: () => void;
+  abrirArchivo: () => void;
+  abrirDeDrive: () => void;
 }
 
 interface OpcionMenu {
@@ -27,6 +37,8 @@ interface OpcionMenu {
   texto: string;
   deshabilitada: boolean;
   accion: () => void;
+  /** Dibuja una línea separadora antes de la opción. */
+  separada?: boolean;
 }
 
 const CLASE_BOTON_ICONO: string =
@@ -81,8 +93,8 @@ function MenuArchivo({ opciones, ocupado }: { opciones: readonly OpcionMenu[]; o
           className="absolute left-0 top-full z-40 mt-1 flex w-72 flex-col rounded-xl border border-black/[.08] bg-white p-1 shadow-xl dark:border-white/[.145] dark:bg-zinc-900"
         >
           {opciones.map((opcion: OpcionMenu) => (
+            <div key={opcion.texto} className={opcion.separada ? "mt-1 border-t border-black/[.08] pt-1 dark:border-white/[.1]" : undefined}>
             <button
-              key={opcion.texto}
               type="button"
               role="menuitem"
               disabled={opcion.deshabilitada}
@@ -95,6 +107,7 @@ function MenuArchivo({ opciones, ocupado }: { opciones: readonly OpcionMenu[]; o
               <IconoVideo nombre={opcion.icono} tamano={16} />
               <span className="flex-1">{opcion.texto}</span>
             </button>
+            </div>
           ))}
         </div>
       )}
@@ -113,15 +126,36 @@ export function BarraVideo({
   onGrabar,
   onDescargar,
   onCerrar,
+  proyecto,
 }: BarraVideoProps): React.JSX.Element {
   const refEntrada = useRef<HTMLInputElement>(null);
   const opciones: OpcionMenu[] = [
-    { icono: "subir", texto: nombre ? "Abrir otro video…" : "Abrir video…", deshabilitada: false, accion: (): void => refEntrada.current?.click() },
+    { icono: "subir", texto: nombre ? "Abrir otro video…" : "Abrir video…", deshabilitada: false, accion: (): void => void abrirVideo() },
     { icono: "grabar", texto: "Grabar pantalla…", deshabilitada: onGrabar === null, accion: (): void => onGrabar?.("pantalla") },
     { icono: "grabar", texto: "Grabar cámara…", deshabilitada: onGrabar === null, accion: (): void => onGrabar?.("camara") },
     { icono: "descargar", texto: "Descargar resultado", deshabilitada: !hayResultado, accion: onDescargar },
-    { icono: "cerrar", texto: "Cerrar video", deshabilitada: nombre === null, accion: onCerrar },
+    { icono: "carpeta", texto: "Abrir proyecto…", deshabilitada: false, accion: proyecto.abrirArchivo, separada: true },
+    { icono: "nube", texto: "Abrir proyecto de Google Drive…", deshabilitada: false, accion: proyecto.abrirDeDrive },
+    { icono: "guardar", texto: "Guardar proyecto en Google Drive…", deshabilitada: nombre === null, accion: proyecto.guardarEnDrive },
+    { icono: "descargar", texto: "Descargar proyecto (.vproy)…", deshabilitada: nombre === null, accion: proyecto.descargar },
+    { icono: "cerrar", texto: "Cerrar video", deshabilitada: nombre === null, accion: onCerrar, separada: true },
   ];
+
+  // En Chrome y Edge el selector del sistema permite recordar el video para reabrir proyectos «solo ajustes».
+  const abrirVideo = async (): Promise<void> => {
+    try {
+      const elegidos: File[] | null = await elegirArchivos(false, [
+        { description: "Video", accept: { "video/*": [...ACCEPTED_VIDEO_EXTENSIONS] } },
+      ]);
+      if (elegidos === null) {
+        refEntrada.current?.click();
+      } else if (elegidos[0]) {
+        onAbrir(elegidos[0]);
+      }
+    } catch {
+      refEntrada.current?.click();
+    }
+  };
 
   const alElegir = (evento: ChangeEvent<HTMLInputElement>): void => {
     const archivo: File | undefined = evento.target.files?.[0];

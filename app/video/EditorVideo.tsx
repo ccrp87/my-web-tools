@@ -12,6 +12,9 @@ import type { EstadoEdicion } from "./components/useEdicion";
 import { useExportacion } from "./components/useExportacion";
 import { useHistorial } from "./components/useHistorial";
 import { useProyectoGuardado } from "./components/useProyectoGuardado";
+import { useProyectoArchivo } from "./components/useProyectoArchivo";
+import type { ProyectoArchivo } from "./components/useProyectoArchivo";
+import type { ProyectoVideo } from "./lib/paquete";
 import type { ProyectoGuardado, ProyectoRecuperado } from "./components/useProyectoGuardado";
 import type { Historial } from "./components/useHistorial";
 import type { Exportacion } from "./components/useExportacion";
@@ -144,6 +147,18 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     fin: rangoBase.fin,
     herramienta: idHerramienta,
     onRecuperar: recuperar,
+  });
+  // Proyecto .vproy en Drive o en el equipo; abrir uno reemplaza el video y la edición actuales.
+  const proyectoArchivo: ProyectoArchivo = useProyectoArchivo({
+    proyecto: proceso.archivo
+      ? { archivo: proceso.archivo, edicion: estadoBase.edicion, inicio: rangoBase.inicio, fin: rangoBase.fin, herramienta: idHerramienta }
+      : null,
+    onAbrir: (abierto: ProyectoVideo): void => {
+      videoRef.current?.pause();
+      setCapaActiva(null);
+      setDibujando(false);
+      recuperar(abierto);
+    },
   });
   const cerrar = (): void => {
     guardado.olvidar();
@@ -351,7 +366,14 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
         onGrabar={grabacion.estado === "inactivo" ? grabacion.iniciar : null}
         onDescargar={descargar}
         onCerrar={cerrar}
+        proyecto={{
+          guardarEnDrive: (): void => proyectoArchivo.guardar("drive"),
+          descargar: (): void => proyectoArchivo.guardar("disco"),
+          abrirArchivo: proyectoArchivo.abrirArchivo,
+          abrirDeDrive: proyectoArchivo.abrirDeDrive,
+        }}
       />
+      {proyectoArchivo.elementos}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <BarraHerramientas
           activa={idHerramienta}
