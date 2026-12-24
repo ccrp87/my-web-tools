@@ -1,6 +1,6 @@
 /**
  * Proyecto del editor guardado en IndexedDB para que recargar la página no
- * pierda el trabajo. El video y los clips (archivos grandes) se guardan
+ * pierda el trabajo. El video, los clips y las pistas de audio (archivos) se guardan
  * aparte del estado, que cambia a menudo, para no reescribirlos en cada ajuste.
  * Todo queda en el navegador del usuario: nada se sube a un servidor.
  */
@@ -9,7 +9,7 @@ const NOMBRE_BASE: string = "editor-video";
 const VERSION_BASE: number = 1;
 const ALMACEN: string = "proyecto";
 
-export type ClaveRegistro = "video" | "clips" | "estado";
+export type ClaveRegistro = "video" | "clips" | "pistas" | "estado";
 
 function abrirBase(): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolver: (base: IDBDatabase) => void, rechazar: (causa: unknown) => void): void => {

@@ -120,3 +120,42 @@ export function mapearSubtitulos(cues: readonly Cue[], piezas: readonly Pieza[],
   }
   return resultado;
 }
+
+/**
+ * Segundo del resultado (antes de aplicar la velocidad) en el que aparece el
+ * segundo `segundo` del principal, relativo al tramo. Si cae en una parte
+ * eliminada, el de la siguiente parte conservada; pasado el final, la duración total.
+ */
+/**
+ * Inverso de `tiempoEnResultado`: segundo del principal (relativo al tramo)
+ * que se ve en el segundo `tiempo` del resultado (antes de la velocidad).
+ * Mientras suena un clip insertado, el principal queda en su punto de corte.
+ */
+export function segundoEnPrincipal(piezas: readonly Pieza[], duracionesClips: readonly number[], tiempo: number): number {
+  let acumulado: number = 0;
+  let ultimo: number = 0;
+  for (const pieza of piezas) {
+    const largo: number = duracionPieza(pieza, duracionesClips);
+    if (pieza.tipo === "principal") {
+      if (tiempo < acumulado + largo) {
+        return pieza.desde + Math.max(0, tiempo - acumulado);
+      }
+      ultimo = pieza.hasta;
+    } else if (tiempo < acumulado + largo) {
+      return ultimo;
+    }
+    acumulado += largo;
+  }
+  return ultimo;
+}
+
+export function tiempoEnResultado(piezas: readonly Pieza[], duracionesClips: readonly number[], segundo: number): number {
+  let desplazamiento: number = 0;
+  for (const pieza of piezas) {
+    if (pieza.tipo === "principal" && segundo < pieza.hasta - MARGEN) {
+      return desplazamiento + Math.max(0, segundo - pieza.desde);
+    }
+    desplazamiento += duracionPieza(pieza, duracionesClips);
+  }
+  return desplazamiento;
+}

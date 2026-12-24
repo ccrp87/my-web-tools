@@ -30,6 +30,13 @@ const TRAZOS_VIDEO = {
       <circle cx="18" cy="16" r="3" />
     </>
   ),
+  musica: (
+    <>
+      <path d="M3 12h2l2-5 3 10 3-8 2 3h2" />
+      <path d="M19 4v10" />
+      <circle cx="17" cy="15" r="2" />
+    </>
+  ),
   video: (
     <>
       <path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11" />

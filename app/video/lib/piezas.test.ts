@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapearSubtitulos, ordenPiezas } from "./piezas";
+import { mapearSubtitulos, ordenPiezas, segundoEnPrincipal, tiempoEnResultado } from "./piezas";
 import type { Pieza } from "./piezas";
 
 describe("ordenPiezas", () => {
@@ -75,5 +75,36 @@ describe("mapearSubtitulos", () => {
       { inicio: 9, fin: 10, texto: "cruza" },
       { inicio: 11, fin: 12, texto: "después" },
     ]);
+  });
+});
+
+describe("tiempoEnResultado", () => {
+  const piezas: Pieza[] = ordenPiezas(10, [4], [{ desde: 1, hasta: 2 }]);
+
+  it("descuenta las partes eliminadas y suma los clips insertados antes", () => {
+    expect(tiempoEnResultado(piezas, [3], 0.5)).toBe(0.5);
+    expect(tiempoEnResultado(piezas, [3], 3)).toBe(2);
+    expect(tiempoEnResultado(piezas, [3], 5)).toBe(7);
+  });
+
+  it("un segundo eliminado va al inicio de la parte siguiente y uno pasado el final, al final", () => {
+    expect(tiempoEnResultado(piezas, [3], 1.5)).toBe(1);
+    expect(tiempoEnResultado(piezas, [3], 30)).toBe(12);
+  });
+});
+
+describe("segundoEnPrincipal", () => {
+  // Principal 0–1 y 2–4, clip de 3 s, principal 4–10: resultado de 12 s.
+  const piezas: Pieza[] = ordenPiezas(10, [4], [{ desde: 1, hasta: 2 }]);
+
+  it("deshace la conversión de tiempoEnResultado en las partes del principal", () => {
+    expect(segundoEnPrincipal(piezas, [3], 0.5)).toBe(0.5);
+    expect(segundoEnPrincipal(piezas, [3], 2)).toBe(3);
+    expect(segundoEnPrincipal(piezas, [3], 7)).toBe(5);
+  });
+
+  it("durante un clip queda en su punto de entrada y pasado el final, al final", () => {
+    expect(segundoEnPrincipal(piezas, [3], 4.5)).toBe(4);
+    expect(segundoEnPrincipal(piezas, [3], 50)).toBe(10);
   });
 });

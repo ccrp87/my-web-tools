@@ -65,6 +65,7 @@ cámara. El archivo nunca sale del equipo.
 | A | Audio | Mantener o quitar; volumen 25/50/100/150/200 % | Sin audio / Volumen |
 | L | Subtítulos | Archivo SRT o VTT (se rechaza otro tipo o uno sin tiempos válidos); idioma español/inglés/portugués/francés | Subtítulos |
 | U | Unir clips | Lista de clips insertados: añadir, subir, bajar, quitar, con su duración. Cada clip entra en un segundo del principal («Entra: en m:ss.d», botones «Cabezal» y «Al final») o al final. Al añadirlos entran en el cabezal si no está en 0. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps, y recibe la misma velocidad, giro y audio | Clips |
+| M | Pistas de audio | Lista de pistas (MP3, WAV, M4A, AAC, OGG, OPUS, FLAC…): añadir, subir, bajar, quitar, con su duración. Cada pista empieza en un segundo del video abierto («Empieza: en m:ss.d», botón «Cabezal»; al añadirlas, en el cabezal). Forma de onda del archivo entero con la parte que suena resaltada: se arrastran sus bordes (o ← y → con foco) o se marca otra parte arrastrando sobre la onda (mínimo 0,2 s); arrastrar dentro de la parte resaltada la mueve sin cambiar su largo; un clic sobre la onda escucha desde ese punto; «▶ Escuchar» reproduce solo esa parte y «Todo» vuelve al archivo entero. Volumen 25/50/100/150/200 %. «Bajar el original mientras suena» (activo por defecto) deja el audio original al 30 % mientras suena | Pistas de audio |
 
 Al cambiar de herramienta no se pierde nada. Cualquier cambio de la
 edición, del tramo o de las opciones de exportación descarta el
@@ -80,7 +81,18 @@ resultado anterior.
 - Clips insertados: marca fucsia con su número en el punto de entrada;
   se arrastra (o ← y → con foco). Los de «al final» tienen marca
   discontinua al final del video: arrastrarla les da punto de entrada.
-- La vista previa no reproduce los clips: solo el video abierto.
+- Pistas de audio: un carril por pista bajo la línea de tiempo, con una
+  barra verde desde donde empieza hasta donde acaba de sonar (en tiempo
+  del video abierto: salta las partes eliminadas y se detiene durante
+  los clips) y la forma de onda de la parte elegida. La barra se
+  arrastra (o ← y → con foco) para mover el inicio; sus bordes recortan
+  el principio (la pista empieza más tarde) y el final del audio. Los
+  bordes se convierten a tiempo del resultado: lo que cae en partes
+  eliminadas no suena y los clips sí cuentan. Un clic mueve el cabezal.
+  Borde discontinuo mientras no se conoce la duración.
+- La vista previa no reproduce los clips: solo el video abierto. Las
+  pistas suenan sincronizadas (resincroniza si se desfasan más de 0,3 s)
+  y bajan el video mientras suenan si atenúan el original.
 
 ## Exportar (un solo comando de FFmpeg)
 El orden es: tramo (`-ss`/`-t` de entrada), luego el principal se parte
@@ -90,12 +102,23 @@ giro y volteo, y por último la codificación. Sin clips, el principal no
 se reescala. Los subtítulos se mueven con las piezas: los de partes
 eliminadas desaparecen y un clip parte en dos el que cruza su entrada.
 
+Pistas de audio: su inicio se pasa al tiempo del resultado (tras quitar
+partes, insertar clips y aplicar la velocidad); si cae en una parte
+eliminada, empiezan donde sigue el video. Cada una se recorta a la parte
+elegida (`atrim`), se remuestrea a 44,1 kHz estéreo, con su volumen y un `adelay`, y se mezcla con `amix`
+(`duration=first`, `normalize=0`) sobre el audio original ya procesado,
+que baja al 30 % (`volume=…:enable=between(t,…)`) mientras suena una
+pista que lo atenúa. Sin audio original (o quitado), la base es un
+silencio (`anullsrc`) con la duración del resultado. Las pistas no
+cambian de velocidad y se cortan al terminar el video. Orden de
+entradas: principal, clips, pistas, SRT. El GIF las ignora.
+
 | Tipo | Opciones | Salida |
 |---|---|---|
 | Video | Formato MP4/WEBM/MOV/MKV/AVI; calidad Alta/Media/Ligera; resolución máxima original/1080/720/480 (nunca amplía) | `_editado.<ext>`. H.264+AAC (MP4/MOV/MKV), VP8+Vorbis (WEBM), MPEG-4+MP3 (AVI). Subtítulos como pista seleccionable (mov_text, webvtt o srt), ajustados al tramo y la velocidad; AVI los omite con aviso |
 | Corte rápido | Interruptor que solo aparece si el único cambio es el tramo: `-c copy`, corta en fotogramas clave | Extensión original |
 | GIF | 10/15/24 fps; ancho 320/480/640/original; paleta optimizada; máx. 30 s de duración final | `_editado.gif` en bucle, sin audio ni subtítulos |
-| Audio | MP3/WAV/M4A/OGG; bitrate 128–320 kbps salvo WAV. Bloqueado si se quitó el audio | `_audio.<ext>` |
+| Audio | MP3/WAV/M4A/OGG; bitrate 128–320 kbps salvo WAV. Bloqueado si se quitó el audio y no hay pistas | `_audio.<ext>` |
 | Imagen | PNG o JPG del fotograma del cabezal con giro y volteo, sin FFmpeg | `_fotograma_12.3s.png` |
 
 ## Base común
@@ -107,10 +130,10 @@ eliminadas desaparecen y un clip parte en dos el que cruza su entrada.
 - Archivo no admitido: error «Formato no admitido…».
 
 ## Proyecto guardado
-- El video abierto, sus clips, la edición, el tramo y la herramienta
+- El video abierto, sus clips, las pistas de audio, la edición, el tramo y la herramienta
   activa se guardan en IndexedDB del navegador (base `editor-video`).
   Al recargar la página se recuperan solos.
-- El video y los clips solo se escriben cuando cambian; el resto, 0,4 s
+- El video, los clips y las pistas solo se escriben cuando cambian; el resto, 0,4 s
   después del último ajuste.
 - «Cerrar video» borra el proyecto guardado. Abrir otro video lo reemplaza.
 - Si no se puede guardar (sin espacio o bloqueado), un aviso dice que
@@ -138,7 +161,7 @@ En otro caso se muestra «No se pudo exportar el video…».
 - ← / →: fotograma anterior/siguiente.
 - I / O: entrada/salida del tramo en el cabezal.
 - Supr o Retroceso: eliminar el tramo marcado.
-- R, S, T, A, L, U: elegir herramienta.
+- R, S, T, A, L, U, M: elegir herramienta.
 - Ctrl+Z: deshacer. Ctrl+Y o Ctrl+Mayús+Z: rehacer (no mientras exporta).
 
 ## Historial
@@ -154,7 +177,9 @@ En otro caso se muestra «No se pudo exportar el video…».
 - Todo el tramo eliminado: bloqueado con «No queda nada que exportar…».
 - Partes eliminadas que se solapan: cuentan como una sola.
 - Clip que entra dentro de una parte eliminada: entra justo después de ella.
-- Clip guardado sin duración conocida: se vuelve a medir al recargar.
+- Clip o pista guardados sin duración conocida: se vuelven a medir al recargar.
+- Pista que empieza dentro de una parte eliminada: empieza donde sigue el video.
+- Pista más larga que el video: se corta al final del resultado.
 - GIF de más de 30 s de duración final: bloqueado con el motivo.
 - Imagen antes de cargar el video: error.
 - Video sin pista de audio al exportar audio: error explicativo.

@@ -3,7 +3,7 @@ import type { EstadoEdicion } from "../components/useEdicion";
 import type { Rango } from "../components/useRango";
 import type { IdCambio } from "../lib/edicion";
 
-export type IdHerramienta = "recortar" | "velocidad" | "girar" | "audio" | "subtitulos" | "unir";
+export type IdHerramienta = "recortar" | "velocidad" | "girar" | "audio" | "subtitulos" | "unir" | "pistas";
 
 /** Datos fijos de una herramienta: cómo se presenta y qué cambio de la edición controla. */
 export interface DatosHerramienta {

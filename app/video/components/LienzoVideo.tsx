@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { ZonaArchivos } from "../../imagen/components/ZonaArchivos";
-import { transformacionCss } from "../lib/edicion";
-import type { ClipUnido, Edicion, Tramo } from "../lib/edicion";
+import { finPistaEnVideo, segundoEnResultado, transformacionCss } from "../lib/edicion";
+import type { AjustePista, ClipUnido, Edicion, PistaAudio, Tramo } from "../lib/edicion";
 import type { Cue } from "../lib/subtitulos";
 import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
 import { CLASE_BOTON, CLASE_BOTON_ICONO } from "./Controles";
+import { CarrilesAudio } from "./CarrilesAudio";
+import type { CarrilPista } from "./CarrilesAudio";
 import { IconoVideo } from "./IconoVideo";
 import { LineaTiempo } from "./LineaTiempo";
 import type { MarcaClip } from "./LineaTiempo";
@@ -24,10 +26,14 @@ interface LienzoVideoProps {
   rango: Rango;
   /** Edición acumulada que la vista previa muestra en vivo. */
   edicion: Edicion;
+  /** Tramo que se exporta (el marcado, o el video entero). */
+  tramo: Tramo;
   onArchivos: (aceptados: File[], rechazados: number) => void;
   grabacion: Grabacion;
   /** Cambia el punto donde entra un clip insertado. */
   onMoverClip: (id: number, posicion: number) => void;
+  /** Mueve o recorta una pista de audio. */
+  onCambiarPista: (id: number, ajuste: AjustePista) => void;
   /** Reemplaza las partes eliminadas (al moverlas, estirarlas, recuperarlas o marcar una nueva). */
   onCambiarEliminados: (eliminados: readonly Tramo[]) => void;
 }
@@ -45,6 +51,23 @@ function marcasClips(clips: readonly ClipUnido[], duracion: number): MarcaClip[]
   );
 }
 
+/** Carriles de las pistas de audio: dónde empieza y acaba cada una en el video abierto. */
+function carrilesPistas(tramo: Tramo, edicion: Edicion): CarrilPista[] {
+  return edicion.pistasAudio.map(
+    (pista: PistaAudio, indice: number): CarrilPista => ({
+      id: pista.id,
+      numero: indice + 1,
+      archivo: pista.archivo,
+      inicio: pista.posicion,
+      fin: finPistaEnVideo(tramo, edicion, pista),
+      desdeArchivo: pista.recorteInicio,
+      hastaArchivo: pista.recorteFin,
+      duracionArchivo: pista.duracion,
+      recorte: pista.duracion ? { desde: pista.recorteInicio / pista.duracion, hasta: (pista.recorteFin ?? pista.duracion) / pista.duracion } : null,
+    }),
+  );
+}
+
 /** Zona central: vista previa del video sobre el fondo del lienzo y la barra de transporte con la línea de tiempo. */
 export function LienzoVideo({
   proceso,
@@ -52,9 +75,11 @@ export function LienzoVideo({
   transporte,
   rango,
   edicion,
+  tramo,
   onArchivos,
   grabacion,
   onMoverClip,
+  onCambiarPista,
   onCambiarEliminados,
 }: LienzoVideoProps): React.JSX.Element {
   const ocupado: boolean = proceso.estado === "procesando";
@@ -213,6 +238,17 @@ export function LienzoVideo({
             onCambiarEliminados={onCambiarEliminados}
             modoBorrar={modoBorrar}
           />
+          {edicion.pistasAudio.length > 0 && (
+            <CarrilesAudio
+              pistas={carrilesPistas(tramo, edicion)}
+              duracion={proceso.duracion}
+              tiempo={transporte.tiempo}
+              deshabilitado={ocupado}
+              aResultado={(segundos: number): number => segundoEnResultado(tramo, edicion, segundos)}
+              onCambiar={onCambiarPista}
+              onBuscar={transporte.buscar}
+            />
+          )}
         </div>
       </div>
     </div>

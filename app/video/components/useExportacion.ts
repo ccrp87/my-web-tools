@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { buildOutputFileName, formatearTiempoPreciso, getFileExtension } from "../lib/archivos";
-import { duracionFinal, duracionesClips, piezasEdicion, soloTramo } from "../lib/edicion";
+import { colocarPistas, duracionFinal, duracionesClips, piezasEdicion, soloTramo } from "../lib/edicion";
 import type { Edicion, Tramo } from "../lib/edicion";
 import { argumentosExportacion, datosContenedor } from "../lib/exportacion";
 import type {
@@ -123,7 +123,7 @@ export function useExportacion(
     motivoBloqueo = "No queda nada que exportar: se eliminó todo el tramo. Recupera alguna parte en Recortar (R).";
   } else if (opciones.tipo === "gif" && duracion > DURACION_MAXIMA_GIF_SEGUNDOS) {
     motivoBloqueo = `Un GIF puede durar como máximo ${DURACION_MAXIMA_GIF_SEGUNDOS} s y ahora dura ${formatearTiempoPreciso(duracion)}. Acorta el tramo en Recortar o sube la velocidad.`;
-  } else if (opciones.tipo === "audio" && !edicion.conAudio) {
+  } else if (opciones.tipo === "audio" && !edicion.conAudio && edicion.pistasAudio.length === 0) {
     motivoBloqueo = "Quitaste el audio. Para exportarlo, elige «Mantener» en Audio (A).";
   }
 
@@ -164,7 +164,11 @@ export function useExportacion(
     const destino: SalidaExportacion = salida();
     const conSubtitulos: boolean =
       destino.tipo === "video" && edicion.subtitulos !== null && datosContenedor(destino.contenedor).codecSubtitulos !== null;
-    const adicionales: File[] = edicion.clips.map((clip): File => clip.archivo);
+    // Orden de los archivos adicionales: clips, pistas de audio y subtítulos.
+    const adicionales: File[] = [
+      ...edicion.clips.map((clip): File => clip.archivo),
+      ...(destino.tipo === "gif" ? [] : edicion.pistasAudio.map((pista): File => pista.archivo)),
+    ];
     const piezas: Pieza[] = piezasEdicion(tramoEfectivo, edicion);
     if (conSubtitulos && edicion.subtitulos) {
       // Al tiempo del tramo, luego a las piezas (cortes y clips) y por último a la velocidad.
@@ -185,6 +189,8 @@ export function useExportacion(
       volumen: edicion.volumen,
       clips: edicion.clips.length,
       piezas,
+      pistas: destino.tipo === "gif" ? [] : colocarPistas(tramoEfectivo, edicion),
+      duracion,
       tamano: dimensiones ?? TAMANO_POR_DEFECTO,
       idiomaSubtitulos: conSubtitulos && edicion.subtitulos ? edicion.subtitulos.idioma : null,
       salida: destino,

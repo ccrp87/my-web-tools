@@ -7,4 +7,5 @@ export const HERRAMIENTAS: readonly DatosHerramienta[] = [
   { id: "audio", etiqueta: "Audio", icono: "audio", tecla: "A", cambio: "audio" },
   { id: "subtitulos", etiqueta: "Subtítulos", icono: "subtitulos", tecla: "L", cambio: "subtitulos" },
   { id: "unir", etiqueta: "Unir clips", icono: "unir", tecla: "U", cambio: "clips" },
+  { id: "pistas", etiqueta: "Pistas de audio", icono: "musica", tecla: "M", cambio: "pistas" },
 ];

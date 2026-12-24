@@ -14,6 +14,8 @@ const BASE: PlanExportacion = {
   volumen: 1,
   clips: 0,
   piezas: ordenPiezas(10, []),
+  pistas: [],
+  duracion: 10,
   tamano: { ancho: 640, alto: 360 },
   idiomaSubtitulos: null,
   salida: { tipo: "video", contenedor: "mp4", calidad: "media", resolucion: "original" },
@@ -171,5 +173,65 @@ describe("argumentosExportacion: otros formatos", () => {
       salida: { tipo: "copia" },
     });
     expect(args).toEqual(["-ss", "0.000", "-i", "in.webm", "-t", "3.000", "-c", "copy", "-avoid_negative_ts", "make_zero", "out.webm"]);
+  });
+});
+
+describe("argumentosExportacion: pistas de audio", () => {
+  it("mezcla la pista sobre el original, retrasada y con su volumen, atenuando el original mientras suena", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["musica.mp3"], "out.mp4", {
+      ...BASE,
+      pistas: [{ desde: 0, hasta: null, inicio: 2, duracion: 3, volumen: 0.5, atenuarOriginal: true }],
+    });
+    expect(args.slice(0, 4)).toEqual(["-i", "in.mp4", "-i", "musica.mp3"]);
+    expect(filtro(args)).toBe(
+      [
+        "[0:v]format=yuv420p[v]",
+        "[0:a]anull[ao]",
+        "[ao]volume=0.3:enable=between(t\\,2.000\\,5.000)[fondo]",
+        "[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.5,adelay=2000:all=1[p0]",
+        "[fondo][p0]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
+      ].join(";"),
+    );
+    expect(args).toEqual(expect.arrayContaining(["-map", "[a]", "aac"]));
+  });
+
+  it("sin audio original parte de un silencio con la duración del resultado", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["voz.wav"], "out.mp4", {
+      ...BASE,
+      conAudio: false,
+      pistas: [{ desde: 0, hasta: null, inicio: 0, duracion: null, volumen: 1, atenuarOriginal: true }],
+    });
+    expect(filtro(args)).toContain("anullsrc=r=44100:cl=stereo,atrim=duration=10.000[fondo]");
+    expect(filtro(args)).toContain("[fondo][p0]amix=inputs=2");
+    expect(args).toEqual(expect.arrayContaining(["-map", "[a]", "aac"]));
+  });
+
+  it("los subtítulos van después de los clips y las pistas", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["musica.mp3", "subs.srt"], "out.mp4", {
+      ...BASE,
+      pistas: [{ desde: 0, hasta: null, inicio: 0, duracion: 4, volumen: 1, atenuarOriginal: false }],
+      idiomaSubtitulos: "spa",
+    });
+    expect(args).toEqual(expect.arrayContaining(["-map", "2:0"]));
+    expect(filtro(args)).toContain("[ao][p0]amix");
+  });
+
+  it("recorta la parte elegida del archivo antes de retrasarla", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["musica.mp3"], "out.mp4", {
+      ...BASE,
+      pistas: [{ desde: 12, hasta: 20, inicio: 1, duracion: 8, volumen: 1, atenuarOriginal: false }],
+    });
+    expect(filtro(args)).toContain(
+      "[1:a]atrim=start=12.000:end=20.000,asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo,volume=1,adelay=1000:all=1[p0]",
+    );
+  });
+
+  it("el GIF ignora las pistas", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["musica.mp3"], "out.gif", {
+      ...BASE,
+      pistas: [{ desde: 0, hasta: null, inicio: 0, duracion: 4, volumen: 1, atenuarOriginal: false }],
+      salida: { tipo: "gif", fps: 10, ancho: null },
+    });
+    expect(filtro(args)).not.toContain("amix");
   });
 });

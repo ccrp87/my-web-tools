@@ -21,13 +21,14 @@ import { useProcesoVideo } from "./components/useProcesoVideo";
 import type { ProcesoVideo } from "./components/useProcesoVideo";
 import { useRango } from "./components/useRango";
 import type { Rango } from "./components/useRango";
+import { usePistasPrevia } from "./components/usePistasPrevia";
 import { useTransporte } from "./components/useTransporte";
 import type { Transporte } from "./components/useTransporte";
 import { HERRAMIENTAS } from "./herramientas/registro";
 import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
 import { duracionFinal, resumenCambios } from "./lib/edicion";
-import type { Cambio, ClipUnido, Edicion, IdCambio, Tramo } from "./lib/edicion";
+import type { AjustePista, Cambio, ClipUnido, Edicion, IdCambio, PistaAudio, Tramo } from "./lib/edicion";
 
 /** Lo que se guarda en el historial: la edición y el tramo marcado. */
 interface Instantanea {
@@ -106,6 +107,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const tramoEfectivo: Tramo = tramo ?? { inicio: 0, fin: proceso.duracion };
   // La vista previa solo reproduce el tramo marcado.
   const transporte: Transporte = useTransporte(videoRef, proceso.fijarDuracion, tramo, estadoBase.edicion.eliminados);
+  usePistasPrevia(videoRef, estadoBase.edicion, tramoEfectivo, transporte.reproduciendo);
   // Mover el tramo descarta el resultado anterior, venga de las asas, del panel o de I/O.
   const rango: Rango = {
     ...rangoBase,
@@ -172,6 +174,13 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const moverClip = (id: number, posicion: number): void => {
     estado.cambiar({
       clips: estado.edicion.clips.map((clip: ClipUnido): ClipUnido => (clip.id === id ? { ...clip, posicion } : clip)),
+    });
+  };
+
+  // Mover o recortar una pista de audio desde su carril.
+  const cambiarPista = (id: number, ajuste: AjustePista): void => {
+    estado.cambiar({
+      pistasAudio: estado.edicion.pistasAudio.map((pista: PistaAudio): PistaAudio => (pista.id === id ? { ...pista, ...ajuste } : pista)),
     });
   };
 
@@ -295,9 +304,11 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             transporte={transporte}
             rango={rango}
             edicion={estado.edicion}
+            tramo={tramoEfectivo}
             onArchivos={recibirArchivos}
             grabacion={grabacion}
             onMoverClip={moverClip}
+            onCambiarPista={cambiarPista}
             onCambiarEliminados={cambiarEliminados}
           />
         </section>
