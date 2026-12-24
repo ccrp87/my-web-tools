@@ -22,4 +22,8 @@ export interface ContextoHerramienta {
   duracion: number;
   /** Posición actual del cabezal en segundos (leer solo en eventos, no al renderizar). */
   leerCabezal: () => number;
+  /** Quita del resultado la selección marcada (I/O), o `null` si no hay selección. */
+  eliminarSeleccion: (() => void) | null;
+  /** Mueve el cabezal a un segundo del video abierto. */
+  buscar: (segundos: number) => void;
 }

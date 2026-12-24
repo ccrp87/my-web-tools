@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { buildOutputFileName, formatearTiempoPreciso, getFileExtension } from "../lib/archivos";
-import { duracionFinal, soloTramo } from "../lib/edicion";
+import { duracionFinal, duracionesClips, piezasEdicion, soloTramo } from "../lib/edicion";
 import type { Edicion, Tramo } from "../lib/edicion";
 import { argumentosExportacion, datosContenedor } from "../lib/exportacion";
 import type {
@@ -18,6 +18,9 @@ import type { FormatoAudio } from "../lib/formatos";
 import { capturarFotograma, nombreFotograma } from "../lib/fotograma";
 import type { TipoFotograma } from "../lib/fotograma";
 import { ajustarSubtitulos, escribirSrt } from "../lib/subtitulos";
+import type { Cue } from "../lib/subtitulos";
+import { mapearSubtitulos } from "../lib/piezas";
+import type { Pieza } from "../lib/piezas";
 import type { Dimensiones } from "./useTransporte";
 import type { ContextoProceso, ProcesadorVideo, ResultadoVideo } from "./useProcesoVideo";
 
@@ -116,6 +119,8 @@ export function useExportacion(
   let motivoBloqueo: string | null = null;
   if (!tramoValido) {
     motivoBloqueo = "El tramo está vacío: la salida debe quedar después de la entrada.";
+  } else if (duracion <= 0) {
+    motivoBloqueo = "No queda nada que exportar: se eliminó todo el tramo. Recupera alguna parte en Recortar (R).";
   } else if (opciones.tipo === "gif" && duracion > DURACION_MAXIMA_GIF_SEGUNDOS) {
     motivoBloqueo = `Un GIF puede durar como máximo ${DURACION_MAXIMA_GIF_SEGUNDOS} s y ahora dura ${formatearTiempoPreciso(duracion)}. Acorta el tramo en Recortar o sube la velocidad.`;
   } else if (opciones.tipo === "audio" && !edicion.conAudio) {
@@ -160,8 +165,13 @@ export function useExportacion(
     const conSubtitulos: boolean =
       destino.tipo === "video" && edicion.subtitulos !== null && datosContenedor(destino.contenedor).codecSubtitulos !== null;
     const adicionales: File[] = edicion.clips.map((clip): File => clip.archivo);
+    const piezas: Pieza[] = piezasEdicion(tramoEfectivo, edicion);
     if (conSubtitulos && edicion.subtitulos) {
-      const cues = ajustarSubtitulos(edicion.subtitulos.cues, tramoEfectivo.inicio, tramoEfectivo.fin, edicion.velocidad);
+      // Al tiempo del tramo, luego a las piezas (cortes y clips) y por último a la velocidad.
+      const delTramo: Cue[] = ajustarSubtitulos(edicion.subtitulos.cues, tramoEfectivo.inicio, tramoEfectivo.fin, 1);
+      const cues: Cue[] = mapearSubtitulos(delTramo, piezas, duracionesClips(edicion)).map(
+        (cue: Cue): Cue => ({ ...cue, inicio: cue.inicio / edicion.velocidad, fin: cue.fin / edicion.velocidad }),
+      );
       adicionales.push(new File([escribirSrt(cues)], "subtitulos.srt", { type: "text/plain" }));
     }
 
@@ -174,6 +184,7 @@ export function useExportacion(
       conAudio: edicion.conAudio,
       volumen: edicion.volumen,
       clips: edicion.clips.length,
+      piezas,
       tamano: dimensiones ?? TAMANO_POR_DEFECTO,
       idiomaSubtitulos: conSubtitulos && edicion.subtitulos ? edicion.subtitulos.idioma : null,
       salida: destino,

@@ -1,15 +1,32 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { formatearTiempoPreciso } from "../lib/archivos";
 import { desplazarTramo } from "../lib/edicion";
 import type { Tramo } from "../lib/edicion";
 import type { Rango } from "./useRango";
 
-type Arrastre = "cabezal" | "inicio" | "fin" | "tramo";
+type Arrastre = "cabezal" | "inicio" | "fin" | "tramo" | "clip" | "eliminado" | "eliminadoInicio" | "eliminadoFin" | "zona";
 
-/** Al mover el tramo entero: dónde se agarró y cómo estaba el tramo entonces. */
+type ArrastreEliminado = "eliminado" | "eliminadoInicio" | "eliminadoFin";
+
+/** Duración mínima de una parte eliminada al estirarla o marcarla. */
+const LARGO_MINIMO_SEGUNDOS: number = 0.1;
+
+/** Clip insertado en un punto del video, que se dibuja como una marca arrastrable. */
+export interface MarcaClip {
+  id: number;
+  /** Número que muestra la marca (el del clip en la lista). */
+  numero: number;
+  nombre: string;
+  /** Segundo del video abierto donde entra. */
+  posicion: number;
+  /** El clip va al final: arrastrar su marca le da un punto de entrada. */
+  alFinal: boolean;
+}
+
+/** Al mover el tramo entero o una parte eliminada: dónde se agarró y cómo estaba entonces. */
 interface AgarreTramo {
   clientX: number;
   segundos: number;
@@ -30,19 +47,60 @@ interface LineaTiempoProps {
   /** Si se pasa, se muestran las asas del tramo y la zona fuera del tramo se atenúa. */
   rango?: Rango;
   deshabilitado?: boolean;
+  /** Partes que se quitan del resultado; se dibujan rayadas en rojo. */
+  eliminados?: readonly Tramo[];
+  /** Clips insertados en un punto concreto. */
+  clips?: readonly MarcaClip[];
+  /** Cambia el punto donde entra un clip (al arrastrar su marca). */
+  onMoverClip?: (id: number, posicion: number) => void;
+  /** Reemplaza las partes eliminadas: al moverlas, estirarlas, recuperarlas o marcar una nueva. */
+  onCambiarEliminados?: (eliminados: readonly Tramo[]) => void;
+  /** Con `true`, arrastrar en la pista marca una zona para borrar (también con Mayús). */
+  modoBorrar?: boolean;
 }
 
 const CLASE_ASA: string =
   "absolute inset-y-0 z-10 w-3 -translate-x-1/2 cursor-ew-resize rounded-sm bg-amber-400 shadow focus:outline-2 focus:outline-offset-1 focus:outline-indigo-500 before:absolute before:inset-y-2 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-amber-900/50";
 
+const CLASE_BORDE_ELIMINADO: string = "absolute inset-y-0 z-10 w-2.5 -translate-x-1/2 cursor-ew-resize touch-none";
+
+function esArrastreEliminado(arrastre: Arrastre | null): arrastre is ArrastreEliminado {
+  return arrastre === "eliminado" || arrastre === "eliminadoInicio" || arrastre === "eliminadoFin";
+}
+
+/** Desplazamiento de ← y → (0 para otras teclas). */
+function deltaTeclado(tecla: string): number {
+  return tecla === "ArrowLeft" ? -PASO_TECLADO_SEGUNDOS : tecla === "ArrowRight" ? PASO_TECLADO_SEGUNDOS : 0;
+}
+
 /**
  * Pista de la línea de tiempo: clic o arrastre para mover el cabezal y, con
- * `rango`, dos asas para marcar la entrada y la salida del tramo.
+ * `rango`, dos asas para marcar la entrada y la salida del tramo. Las partes
+ * eliminadas se arrastran enteras o por sus bordes, y en modo borrar (o con
+ * Mayús) arrastrar sobre la pista marca una zona nueva.
  */
-export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado = false }: LineaTiempoProps): React.JSX.Element {
+export function LineaTiempo({
+  duracion,
+  tiempo,
+  onBuscar,
+  rango,
+  deshabilitado = false,
+  eliminados = [],
+  clips = [],
+  onMoverClip,
+  onCambiarEliminados,
+  modoBorrar = false,
+}: LineaTiempoProps): React.JSX.Element {
   const refPista = useRef<HTMLDivElement | null>(null);
+  const refClip = useRef<number | null>(null);
   const refArrastre = useRef<Arrastre | null>(null);
   const refAgarre = useRef<AgarreTramo | null>(null);
+  // Parte eliminada que se arrastra (índice en `eliminados`).
+  const refEliminado = useRef<number | null>(null);
+  // Segundo donde empezó a marcarse la zona a borrar.
+  const refOrigenZona = useRef<number | null>(null);
+  const [zona, setZona] = useState<Tramo | null>(null);
+  const puedeBorrar: boolean = onCambiarEliminados !== undefined;
 
   const porcentaje = (segundos: number): number => (duracion > 0 ? Math.min(100, Math.max(0, (segundos / duracion) * 100)) : 0);
 
@@ -79,6 +137,44 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
     }
   };
 
+  const empezarClip = (id: number, evento: ReactPointerEvent<HTMLDivElement>): void => {
+    refClip.current = id;
+    empezar("clip", evento);
+  };
+
+  const empezarEliminado = (indice: number, arrastre: ArrastreEliminado, evento: ReactPointerEvent<HTMLDivElement>): void => {
+    refEliminado.current = indice;
+    empezar(arrastre, evento);
+  };
+
+  /** Clic en la pista: mueve el cabezal, o en modo borrar (o con Mayús) empieza a marcar una zona. */
+  const empezarPista = (evento: ReactPointerEvent<HTMLDivElement>): void => {
+    empezar(puedeBorrar && (modoBorrar || evento.shiftKey) ? "zona" : "cabezal", evento);
+  };
+
+  /** Sustituye (o quita, con `null`) la parte eliminada `indice`. */
+  const cambiarEliminado = (indice: number, parte: Tramo | null): void => {
+    if (!onCambiarEliminados) {
+      return;
+    }
+    onCambiarEliminados(
+      parte === null
+        ? eliminados.filter((_: Tramo, posicion: number): boolean => posicion !== indice)
+        : eliminados.map((actual: Tramo, posicion: number): Tramo => (posicion === indice ? parte : actual)),
+    );
+  };
+
+  /** Nueva posición de la parte eliminada al arrastrarla entera o por un borde. */
+  const parteArrastrada = (arrastre: ArrastreEliminado, origen: Tramo, segundos: number, desplazamiento: number): Tramo => {
+    if (arrastre === "eliminadoInicio") {
+      return { inicio: Math.min(Math.max(0, segundos), origen.fin - LARGO_MINIMO_SEGUNDOS), fin: origen.fin };
+    }
+    if (arrastre === "eliminadoFin") {
+      return { inicio: origen.inicio, fin: Math.max(Math.min(duracion, segundos), origen.inicio + LARGO_MINIMO_SEGUNDOS) };
+    }
+    return desplazarTramo(origen, origen.inicio + desplazamiento, duracion);
+  };
+
   const empezar = (arrastre: Arrastre, evento: ReactPointerEvent<HTMLDivElement>): void => {
     if (deshabilitado || duracion <= 0) {
       return;
@@ -86,6 +182,7 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
     evento.stopPropagation();
     refPista.current?.setPointerCapture(evento.pointerId);
     refArrastre.current = arrastre;
+    const parte: Tramo | undefined = refEliminado.current === null ? undefined : eliminados[refEliminado.current];
     if (arrastre === "tramo" && rango) {
       refAgarre.current = {
         clientX: evento.clientX,
@@ -93,6 +190,11 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
         tramo: { inicio: rango.inicio, fin: rango.fin },
         movido: false,
       };
+    } else if (esArrastreEliminado(arrastre) && parte) {
+      refAgarre.current = { clientX: evento.clientX, segundos: tiempoEn(evento.clientX), tramo: parte, movido: false };
+    } else if (arrastre === "zona") {
+      refOrigenZona.current = tiempoEn(evento.clientX);
+      setZona(null);
     } else if (arrastre === "cabezal") {
       aplicar("cabezal", tiempoEn(evento.clientX));
     }
@@ -107,19 +209,81 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
       }
       agarre.movido = true;
       moverTramo(agarre.tramo, agarre.tramo.inicio + tiempoEn(evento.clientX) - agarre.segundos);
-    } else if (arrastre && arrastre !== "tramo") {
+    } else if (esArrastreEliminado(arrastre) && agarre) {
+      if (!agarre.movido && Math.abs(evento.clientX - agarre.clientX) < UMBRAL_ARRASTRE_PX) {
+        return;
+      }
+      agarre.movido = true;
+      const segundos: number = tiempoEn(evento.clientX);
+      if (refEliminado.current !== null) {
+        cambiarEliminado(refEliminado.current, parteArrastrada(arrastre, agarre.tramo, segundos, segundos - agarre.segundos));
+      }
+    } else if (arrastre === "zona") {
+      const origen: number | null = refOrigenZona.current;
+      if (origen !== null) {
+        const segundos: number = tiempoEn(evento.clientX);
+        setZona({ inicio: Math.min(origen, segundos), fin: Math.max(origen, segundos) });
+      }
+    } else if (arrastre === "clip") {
+      if (refClip.current !== null) {
+        onMoverClip?.(refClip.current, tiempoEn(evento.clientX));
+      }
+    } else if (arrastre === "cabezal" || arrastre === "inicio" || arrastre === "fin") {
       aplicar(arrastre, tiempoEn(evento.clientX));
     }
   };
 
   const soltar = (evento: ReactPointerEvent<HTMLDivElement>): void => {
     const agarre: AgarreTramo | null = refAgarre.current;
-    if (refArrastre.current === "tramo" && agarre && !agarre.movido) {
+    const arrastre: Arrastre | null = refArrastre.current;
+    if ((arrastre === "tramo" || arrastre === "eliminado") && agarre && !agarre.movido) {
       // Un clic sin arrastrar dentro del tramo mueve el cabezal, como en el resto de la pista.
       onBuscar(tiempoEn(evento.clientX));
     }
+    if (arrastre === "zona") {
+      if (zona && zona.fin - zona.inicio >= LARGO_MINIMO_SEGUNDOS) {
+        onCambiarEliminados?.([...eliminados, zona]);
+      } else {
+        onBuscar(tiempoEn(evento.clientX));
+      }
+      setZona(null);
+    }
     refArrastre.current = null;
     refAgarre.current = null;
+    refClip.current = null;
+    refEliminado.current = null;
+    refOrigenZona.current = null;
+  };
+
+  /** ← y → mueven la parte eliminada; Supr o Retroceso la recuperan. */
+  const teclearEliminado = (indice: number, evento: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (deshabilitado || !puedeBorrar) {
+      return;
+    }
+    const parte: Tramo = eliminados[indice];
+    const delta: number = deltaTeclado(evento.key);
+    if (delta !== 0) {
+      evento.preventDefault();
+      evento.stopPropagation();
+      cambiarEliminado(indice, desplazarTramo(parte, parte.inicio + delta, duracion));
+    } else if (evento.key === "Delete" || evento.key === "Backspace") {
+      evento.preventDefault();
+      evento.stopPropagation();
+      cambiarEliminado(indice, null);
+    }
+  };
+
+  /** ← y → mueven el punto de entrada del clip. */
+  const teclearClip = (clip: MarcaClip, evento: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (deshabilitado || !onMoverClip) {
+      return;
+    }
+    const delta: number = deltaTeclado(evento.key);
+    if (delta !== 0) {
+      evento.preventDefault();
+      evento.stopPropagation();
+      onMoverClip(clip.id, Math.min(duracion, Math.max(0, clip.posicion + delta)));
+    }
   };
 
   const teclearTramo = (evento: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -175,12 +339,12 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
     <div className={`flex flex-col gap-1 ${deshabilitado ? "opacity-60" : ""}`}>
       <div
         ref={refPista}
-        onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezar("cabezal", evento)}
+        onPointerDown={empezarPista}
         onPointerMove={mover}
         onPointerUp={soltar}
         onPointerCancel={soltar}
         aria-label="Línea de tiempo"
-        className="relative mx-1.5 h-11 cursor-pointer touch-none select-none overflow-visible rounded-md bg-[repeating-linear-gradient(90deg,#c7d2fe_0_14px,#a5b4fc_14px_15px)] dark:bg-[repeating-linear-gradient(90deg,#312e81_0_14px,#3730a3_14px_15px)]"
+        className={`relative mx-1.5 h-11 ${modoBorrar ? "cursor-crosshair" : "cursor-pointer"} touch-none select-none overflow-visible rounded-md bg-[repeating-linear-gradient(90deg,#c7d2fe_0_14px,#a5b4fc_14px_15px)] dark:bg-[repeating-linear-gradient(90deg,#312e81_0_14px,#3730a3_14px_15px)]`}
       >
         {rango && (
           <>
@@ -204,6 +368,89 @@ export function LineaTiempo({ duracion, tiempo, onBuscar, rango, deshabilitado =
             {asa("fin", rango.fin, "Salida del tramo")}
           </>
         )}
+        {eliminados.map((parte: Tramo, indice: number) => {
+          const texto: string = `${formatearTiempoPreciso(parte.inicio)} – ${formatearTiempoPreciso(parte.fin)}`;
+          return (
+            <div
+              key={indice}
+              role="group"
+              aria-label={`Parte eliminada ${texto}. Arrástrala o usa ← y → para moverla; Supr la recupera`}
+              tabIndex={deshabilitado || !puedeBorrar ? -1 : 0}
+              title={`Eliminado: ${texto}. Arrastra para moverla o sus bordes para cambiarla`}
+              onPointerDown={
+                puedeBorrar ? (evento: ReactPointerEvent<HTMLDivElement>): void => empezarEliminado(indice, "eliminado", evento) : undefined
+              }
+              onKeyDown={(evento: ReactKeyboardEvent<HTMLDivElement>): void => teclearEliminado(indice, evento)}
+              className={`group absolute inset-y-0 z-[5] border-x border-red-600 bg-[repeating-linear-gradient(135deg,rgb(220_38_38/.55)_0_4px,rgb(220_38_38/.2)_4px_8px)] focus:outline-2 focus:outline-offset-1 focus:outline-red-500 ${
+                puedeBorrar ? "cursor-grab touch-none active:cursor-grabbing" : "pointer-events-none"
+              }`}
+              style={{ left: `${porcentaje(parte.inicio)}%`, width: `${Math.max(0, porcentaje(parte.fin) - porcentaje(parte.inicio))}%` }}
+            >
+              {puedeBorrar && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    title="Arrastra para cambiar el inicio de la parte eliminada"
+                    onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezarEliminado(indice, "eliminadoInicio", evento)}
+                    className={`${CLASE_BORDE_ELIMINADO} left-0`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    title="Arrastra para cambiar el final de la parte eliminada"
+                    onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezarEliminado(indice, "eliminadoFin", evento)}
+                    className={`${CLASE_BORDE_ELIMINADO} left-full`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Recuperar la parte ${texto}`}
+                    title="Recuperar esta parte"
+                    disabled={deshabilitado}
+                    onPointerDown={(evento: ReactPointerEvent<HTMLButtonElement>): void => evento.stopPropagation()}
+                    onClick={(): void => cambiarEliminado(indice, null)}
+                    className="absolute -top-2 left-1/2 z-20 hidden h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white shadow group-hover:flex group-focus-within:flex"
+                  >
+                    ✕
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+        {zona && (
+          <div
+            className="pointer-events-none absolute inset-y-0 z-[6] border-x-2 border-red-600 bg-red-500/35"
+            style={{ left: `${porcentaje(zona.inicio)}%`, width: `${Math.max(0, porcentaje(zona.fin) - porcentaje(zona.inicio))}%` }}
+          />
+        )}
+        {clips.map((clip: MarcaClip) => (
+          <div
+            key={clip.id}
+            role="slider"
+            aria-label={`Punto de entrada del clip ${clip.numero}: ${clip.nombre}${clip.alFinal ? " (al final)" : ""}`}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duracion)}
+            aria-valuenow={Math.round(clip.posicion)}
+            aria-valuetext={formatearTiempoPreciso(clip.posicion)}
+            aria-disabled={deshabilitado}
+            tabIndex={deshabilitado ? -1 : 0}
+            title={`Clip ${clip.numero}: ${clip.nombre}. ${
+              clip.alFinal ? "Va al final" : `Entra en ${formatearTiempoPreciso(clip.posicion)}`
+            }; arrastra para cambiarlo`}
+            onPointerDown={(evento: ReactPointerEvent<HTMLDivElement>): void => empezarClip(clip.id, evento)}
+            onKeyDown={(evento: ReactKeyboardEvent<HTMLDivElement>): void => teclearClip(clip, evento)}
+            className="absolute inset-y-0 z-10 w-4 -translate-x-1/2 cursor-grab touch-none focus:outline-2 focus:outline-offset-1 focus:outline-fuchsia-500 active:cursor-grabbing"
+            style={{ left: `${porcentaje(clip.posicion)}%` }}
+          >
+            <span
+              className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 ${
+                clip.alFinal ? "border-l-2 border-dashed border-fuchsia-600" : "w-0.5 bg-fuchsia-600"
+              }`}
+            />
+            <span className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded bg-fuchsia-600 px-1.5 text-[10px] leading-4 font-semibold text-white shadow">
+              {clip.numero}
+            </span>
+          </div>
+        ))}
         <div
           aria-hidden="true"
           title="Arrastra para mover el cabezal"

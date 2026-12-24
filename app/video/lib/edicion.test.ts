@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { desplazarTramo, duracionFinal, EDICION_INICIAL, restablecerCambio, resumenCambios, soloTramo, transformacionCss } from "./edicion";
 import type { Cambio, ClipUnido, Edicion } from "./edicion";
 
-const clip = (duracion: number | null): ClipUnido => ({ id: 1, archivo: new File([], "c.mp4"), duracion });
+const clip = (duracion: number | null): ClipUnido => ({ id: 1, archivo: new File([], "c.mp4"), duracion, posicion: null });
 
 describe("edicion", () => {
   it("sin cambios no hay resumen y se considera solo tramo", () => {
@@ -15,7 +15,7 @@ describe("edicion", () => {
     const edicion: Edicion = { ...EDICION_INICIAL, velocidad: 1.5, rotacion: 90, voltearVertical: true, volumen: 0.5, clips: [clip(2)] };
     expect(resumenCambios({ inicio: 1, fin: 2 }, edicion).map((cambio: Cambio): string => cambio.texto)).toEqual([
       "Tramo 0:01.0 – 0:02.0",
-      "1 clip unido al final",
+      "1 clip insertado",
       "Velocidad 1,5×",
       "Girado 90° · volteo vertical",
       "Volumen 50 %",
@@ -26,6 +26,13 @@ describe("edicion", () => {
   it("calcula la duración final con clips y velocidad", () => {
     const edicion: Edicion = { ...EDICION_INICIAL, velocidad: 2, clips: [clip(4), clip(null)] };
     expect(duracionFinal({ inicio: 1, fin: 7 }, edicion)).toBe(5);
+  });
+
+  it("descuenta las partes eliminadas dentro del tramo", () => {
+    const edicion: Edicion = { ...EDICION_INICIAL, eliminados: [{ inicio: 2, fin: 4 }, { inicio: 9, fin: 12 }] };
+    expect(duracionFinal({ inicio: 1, fin: 10 }, edicion)).toBe(6);
+    expect(resumenCambios(null, edicion).map((cambio: Cambio): string => cambio.texto)).toEqual(["2 partes eliminadas"]);
+    expect(restablecerCambio(edicion, "eliminados").eliminados).toEqual([]);
   });
 
   it("restablece un cambio sin tocar los demás", () => {
