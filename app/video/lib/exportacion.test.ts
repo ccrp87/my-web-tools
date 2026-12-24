@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { argumentosExportacion } from "./exportacion";
 import type { PlanExportacion } from "./exportacion";
 import { buscarFormato, FORMATOS_AUDIO } from "./formatos";
-import { ordenPiezas } from "./piezas";
+import { aplicarVelocidades, ordenPiezas } from "./piezas";
 
 const BASE: PlanExportacion = {
   tramo: null,
@@ -15,6 +15,7 @@ const BASE: PlanExportacion = {
   clips: 0,
   piezas: ordenPiezas(10, []),
   pistas: [],
+  volumenesTramo: [],
   duracion: 10,
   tamano: { ancho: 640, alto: 360 },
   idiomaSubtitulos: null,
@@ -233,5 +234,35 @@ describe("argumentosExportacion: pistas de audio", () => {
       salida: { tipo: "gif", fps: 10, ancho: null },
     });
     expect(filtro(args)).not.toContain("amix");
+  });
+});
+
+describe("argumentosExportacion: efectos por tramo", () => {
+  it("un tramo más rápido parte el principal y cambia su velocidad en video y audio", () => {
+    const piezas = aplicarVelocidades(ordenPiezas(10, []), [{ desde: 2, hasta: 4, velocidad: 2 }]);
+    const args: string[] = argumentosExportacion("in.mp4", [], "out.mp4", { ...BASE, piezas, duracion: 9 });
+    const grafo: string = filtro(args);
+    expect(grafo).toContain("trim=start=2.000:end=4.000,setpts=(PTS-STARTPTS)/2");
+    expect(grafo).toContain("atrim=start=2.000:end=4.000,asetpts=PTS-STARTPTS,atempo=2");
+    expect(grafo).toContain("concat=n=3:v=1:a=1");
+  });
+
+  it("el volumen por tramo se aplica al audio original antes de cortarlo", () => {
+    const args: string[] = argumentosExportacion("in.mp4", [], "out.mp4", {
+      ...BASE,
+      volumenesTramo: [{ desde: 1, hasta: 3, volumen: 0 }],
+    });
+    expect(filtro(args)).toContain("[0:a]volume=0:enable=between(t\\,1.000\\,3.000)[av]");
+    expect(args).toContain("[a]");
+    expect(args).not.toContain("0:a?");
+  });
+
+  it("con cortes, el audio con volumen por tramo es el que se reparte entre los trozos", () => {
+    const args: string[] = argumentosExportacion("in.mp4", [], "out.mp4", {
+      ...BASE,
+      piezas: ordenPiezas(10, [], [{ desde: 4, hasta: 5 }]),
+      volumenesTramo: [{ desde: 1, hasta: 3, volumen: 0.5 }],
+    });
+    expect(filtro(args)).toContain("[av]asplit=2");
   });
 });

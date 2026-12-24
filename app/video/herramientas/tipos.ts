@@ -1,9 +1,9 @@
 import type { NombreIconoVideo } from "../components/IconoVideo";
 import type { EstadoEdicion } from "../components/useEdicion";
 import type { Rango } from "../components/useRango";
-import type { IdCambio } from "../lib/edicion";
+import type { Edicion, IdCambio, Tramo } from "../lib/edicion";
 
-export type IdHerramienta = "recortar" | "velocidad" | "girar" | "audio" | "subtitulos" | "unir" | "pistas";
+export type IdHerramienta = "recortar" | "velocidad" | "efectos" | "girar" | "audio" | "subtitulos" | "unir" | "pistas";
 
 /** Datos fijos de una herramienta: cómo se presenta y qué cambio de la edición controla. */
 export interface DatosHerramienta {
@@ -24,6 +24,11 @@ export interface ContextoHerramienta {
   leerCabezal: () => number;
   /** Quita del resultado la selección marcada (I/O), o `null` si no hay selección. */
   eliminarSeleccion: (() => void) | null;
+  /**
+   * Aplica a la edición un cambio hecho con la selección marcada (I/O) y vuelve
+   * al video entero, en un solo paso del historial; `null` si no hay selección.
+   */
+  usarSeleccion: ((crear: (seleccion: Tramo, edicion: Edicion) => Partial<Edicion>, tipo: string) => void) | null;
   /** Mueve el cabezal a un segundo del video abierto. */
   buscar: (segundos: number) => void;
 }

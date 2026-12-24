@@ -66,6 +66,7 @@ cámara. El archivo nunca sale del equipo.
 | L | Subtítulos | Archivo SRT o VTT (se rechaza otro tipo o uno sin tiempos válidos); idioma español/inglés/portugués/francés | Subtítulos |
 | U | Unir clips | Lista de clips insertados: añadir, subir, bajar, quitar, con su duración. Cada clip entra en un segundo del principal («Entra: en m:ss.d», botones «Cabezal» y «Al final») o al final. Al añadirlos entran en el cabezal si no está en 0. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps, y recibe la misma velocidad, giro y audio | Clips |
 | M | Pistas de audio | Lista de pistas (MP3, WAV, M4A, AAC, OGG, OPUS, FLAC…): añadir, subir, bajar, quitar, con su duración. Cada pista empieza en un segundo del video abierto («Empieza: en m:ss.d», botón «Cabezal»; al añadirlas, en el cabezal). Forma de onda del archivo entero con la parte que suena resaltada: se arrastran sus bordes (o ← y → con foco) o se marca otra parte arrastrando sobre la onda (mínimo 0,2 s); arrastrar dentro de la parte resaltada la mueve sin cambiar su largo; un clic sobre la onda escucha desde ese punto; «▶ Escuchar» reproduce solo esa parte y «Todo» vuelve al archivo entero. Volumen 25/50/100/150/200 %. «Bajar el original mientras suena» (activo por defecto) deja el audio original al 30 % mientras suena | Pistas de audio |
+| E | Velocidad y volumen por tramo | «Nuevo tramo»: velocidad 0,25×–4× y volumen Silencio/50/100/150/200 %; «Aplicar a la selección» lo crea sobre el tramo marcado con I y O (desactivado sin selección o si ambos valores son 1) y vuelve al video entero. Lista de tramos: clic en el tiempo lleva el cabezal, cada uno con sus controles editables y ✕ para quitarlo. Se multiplica por la velocidad y el volumen generales; si dos tramos se pisan manda el último de la lista | Efectos por tramo |
 
 Al cambiar de herramienta no se pierde nada. Cualquier cambio de la
 edición, del tramo o de las opciones de exportación descarta el
@@ -90,9 +91,12 @@ resultado anterior.
   bordes se convierten a tiempo del resultado: lo que cae en partes
   eliminadas no suena y los clips sí cuentan. Un clic mueve el cabezal.
   Borde discontinuo mientras no se conoce la duración.
+- Efectos por tramo: franja azul fina arriba de la pista con su efecto
+  («2× · silencio»); no se arrastra.
 - La vista previa no reproduce los clips: solo el video abierto. Las
   pistas suenan sincronizadas (resincroniza si se desfasan más de 0,3 s)
-  y bajan el video mientras suenan si atenúan el original.
+  y bajan el video mientras suenan si atenúan el original. En un efecto
+  por tramo la vista previa usa su velocidad (`playbackRate`) y su volumen.
 
 ## Exportar (un solo comando de FFmpeg)
 El orden es: tramo (`-ss`/`-t` de entrada), luego el principal se parte
@@ -101,6 +105,12 @@ inserción) intercaladas con los clips y unidas con `concat`, velocidad,
 giro y volteo, y por último la codificación. Sin clips, el principal no
 se reescala. Los subtítulos se mueven con las piezas: los de partes
 eliminadas desaparecen y un clip parte en dos el que cruza su entrada.
+
+Efectos por tramo: las piezas del principal se parten en sus bordes y
+cada pieza con velocidad propia lleva `setpts=(PTS-STARTPTS)/v` y una
+cadena `atempo`. El volumen se aplica sobre `[0:a]` antes de cortar, con
+`volume=x:enable=between(t,a,b)` en tiempo relativo al tramo. Con efectos
+no se usa el corte rápido ni la copia directa del audio.
 
 Pistas de audio: su inicio se pasa al tiempo del resultado (tras quitar
 partes, insertar clips y aplicar la velocidad); si cae en una parte
@@ -161,7 +171,7 @@ En otro caso se muestra «No se pudo exportar el video…».
 - ← / →: fotograma anterior/siguiente.
 - I / O: entrada/salida del tramo en el cabezal.
 - Supr o Retroceso: eliminar el tramo marcado.
-- R, S, T, A, L, U, M: elegir herramienta.
+- R, S, T, A, L, U, M, E: elegir herramienta.
 - Ctrl+Z: deshacer. Ctrl+Y o Ctrl+Mayús+Z: rehacer (no mientras exporta).
 
 ## Historial

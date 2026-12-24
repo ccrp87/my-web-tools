@@ -5,6 +5,8 @@ import type { CSSProperties, RefObject } from "react";
 import { ZonaArchivos } from "../../imagen/components/ZonaArchivos";
 import { finPistaEnVideo, segundoEnResultado, transformacionCss } from "../lib/edicion";
 import type { AjustePista, ClipUnido, Edicion, PistaAudio, Tramo } from "../lib/edicion";
+import { textoEfecto } from "../lib/efectos";
+import type { EfectoTramo } from "../lib/efectos";
 import type { Cue } from "../lib/subtitulos";
 import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
 import { CLASE_BOTON, CLASE_BOTON_ICONO } from "./Controles";
@@ -12,7 +14,7 @@ import { CarrilesAudio } from "./CarrilesAudio";
 import type { CarrilPista } from "./CarrilesAudio";
 import { IconoVideo } from "./IconoVideo";
 import { LineaTiempo } from "./LineaTiempo";
-import type { MarcaClip } from "./LineaTiempo";
+import type { MarcaClip, MarcaEfecto } from "./LineaTiempo";
 import { VistaGrabacion } from "./VistaGrabacion";
 import type { FuenteGrabacion, Grabacion } from "./useGrabacion";
 import type { ProcesoVideo } from "./useProcesoVideo";
@@ -233,6 +235,9 @@ export function LienzoVideo({
             rango={rango}
             deshabilitado={ocupado}
             eliminados={edicion.eliminados}
+            efectos={edicion.efectosTramo.map(
+              (efecto: EfectoTramo): MarcaEfecto => ({ id: efecto.id, inicio: efecto.inicio, fin: efecto.fin, texto: textoEfecto(efecto) }),
+            )}
             clips={marcasClips(edicion.clips, proceso.duracion)}
             onMoverClip={onMoverClip}
             onCambiarEliminados={onCambiarEliminados}

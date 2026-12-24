@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { largoPista, segundoEnResultado, VOLUMEN_ATENUADO } from "../lib/edicion";
 import type { Edicion, PistaAudio, Tramo } from "../lib/edicion";
+import { segmentoEn } from "../lib/efectos";
+import type { SegmentoEfecto } from "../lib/efectos";
 
 /** Desfase tolerado entre la pista y el video antes de volver a sincronizarla. */
 const DESFASE_MAXIMO_SEGUNDOS: number = 0.3;
@@ -17,6 +19,8 @@ function volumenVideo(edicion: Edicion): number {
  * Hace sonar las pistas de audio en la vista previa, sincronizadas con el
  * video: cada pista sigue el tiempo del resultado desde su punto de entrada y
  * baja el volumen del video mientras suena si lo atenúa. Al pausar se callan.
+ * También aplica al video la velocidad y el volumen del efecto de tramo en
+ * que está el cabezal (el volumen de la vista previa no pasa del 100 %).
  */
 export function usePistasPrevia(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -106,7 +110,12 @@ export function usePistasPrevia(
           audio.pause();
         }
       }
-      video.volume = volumenVideo(actual) * (atenuar ? VOLUMEN_ATENUADO : 1);
+      const efecto: SegmentoEfecto | null = segmentoEn(actual.efectosTramo, video.currentTime);
+      video.volume = Math.min(1, volumenVideo(actual) * (efecto?.volumen ?? 1) * (atenuar ? VOLUMEN_ATENUADO : 1));
+      const ritmo: number = actual.velocidad * (efecto?.velocidad ?? 1);
+      if (video.playbackRate !== ritmo) {
+        video.playbackRate = ritmo;
+      }
       cuadro = requestAnimationFrame(sincronizar);
     };
     cuadro = requestAnimationFrame(sincronizar);
@@ -116,6 +125,7 @@ export function usePistasPrevia(
         audio.pause();
       }
       video.volume = volumenVideo(edicionRef.current);
+      video.playbackRate = edicionRef.current.velocidad;
     };
   }, [reproduciendo, videoRef]);
 }

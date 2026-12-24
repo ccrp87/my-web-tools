@@ -1,6 +1,8 @@
 import { formatearTiempoPreciso } from "./archivos";
 import type { Rotacion } from "./argumentos";
-import { duracionPieza, ordenPiezas, segundoEnPrincipal, tiempoEnResultado } from "./piezas";
+import { textoEfecto, velocidadesRelativas } from "./efectos";
+import type { EfectoTramo } from "./efectos";
+import { aplicarVelocidades, duracionPieza, ordenPiezas, segundoEnPrincipal, tiempoEnResultado } from "./piezas";
 import type { Pieza } from "./piezas";
 import type { Cue } from "./subtitulos";
 
@@ -90,6 +92,8 @@ export interface Edicion {
   eliminados: readonly Tramo[];
   /** Pistas de audio añadidas sobre el resultado. */
   pistasAudio: readonly PistaAudio[];
+  /** Partes del video abierto con su propia velocidad o volumen. */
+  efectosTramo: readonly EfectoTramo[];
 }
 
 export const EDICION_INICIAL: Edicion = {
@@ -103,6 +107,7 @@ export const EDICION_INICIAL: Edicion = {
   clips: [],
   eliminados: [],
   pistasAudio: [],
+  efectosTramo: [],
 };
 
 /** Completa una edición guardada por una versión anterior con los campos que falten. */
@@ -113,24 +118,29 @@ export function completarEdicion(parcial: Partial<Edicion>): Edicion {
     clips: (parcial.clips ?? []).map((clip: ClipUnido): ClipUnido => ({ ...clip, posicion: clip.posicion ?? null })),
     eliminados: parcial.eliminados ?? [],
     pistasAudio: (parcial.pistasAudio ?? []).map(completarPista),
+    efectosTramo: parcial.efectosTramo ?? [],
   };
 }
 
-export type IdCambio = "tramo" | "eliminados" | "velocidad" | "giro" | "audio" | "pistas" | "subtitulos" | "clips";
+export type IdCambio = "tramo" | "eliminados" | "efectos" | "velocidad" | "giro" | "audio" | "pistas" | "subtitulos" | "clips";
 
 export interface Cambio {
   id: IdCambio;
   texto: string;
 }
 
-/** Orden del resultado: trozos del tramo conservado (sin las partes eliminadas) y clips insertados. */
+/**
+ * Orden del resultado: trozos del tramo conservado (sin las partes eliminadas)
+ * y clips insertados; los trozos se parten donde un efecto cambia la velocidad.
+ */
 export function piezasEdicion(tramo: Tramo, edicion: Edicion): Pieza[] {
   const relativo = (segundo: number): number => segundo - tramo.inicio;
-  return ordenPiezas(
+  const piezas: Pieza[] = ordenPiezas(
     Math.max(0, tramo.fin - tramo.inicio),
     edicion.clips.map((clip: ClipUnido): number | null => (clip.posicion === null ? null : relativo(clip.posicion))),
     edicion.eliminados.map((parte: Tramo) => ({ desde: relativo(parte.inicio), hasta: relativo(parte.fin) })),
   );
+  return aplicarVelocidades(piezas, velocidadesRelativas(edicion.efectosTramo, tramo.inicio));
 }
 
 /** Duración de cada clip en el orden de la edición (0 mientras no se conoce). */
@@ -154,7 +164,6 @@ export function segundoEnResultado(tramo: Tramo, edicion: Edicion, posicion: num
   return tiempoEnResultado(piezasEdicion(tramo, edicion), duracionesClips(edicion), relativo) / edicion.velocidad;
 }
 
-/** Pista de audio colocada en el tiempo del resultado. */
 /**
  * Segundo del video abierto que se ve en el segundo `salida` del resultado
  * exportado (ya con la velocidad). Inverso de `segundoEnResultado`.
@@ -175,6 +184,7 @@ export function finPistaEnVideo(tramo: Tramo, edicion: Edicion, pista: PistaAudi
   return segundoDesdeResultado(tramo, edicion, segundoEnResultado(tramo, edicion, pista.posicion) + largo);
 }
 
+/** Pista de audio colocada en el tiempo del resultado. */
 export interface PistaColocada {
   /** Segundo del resultado en que empieza a sonar. */
   inicio: number;
@@ -229,6 +239,12 @@ export function resumenCambios(tramo: Tramo | null, edicion: Edicion): Cambio[] 
     const cantidad: number = edicion.eliminados.length;
     cambios.push({ id: "eliminados", texto: `${cantidad} ${cantidad === 1 ? "parte eliminada" : "partes eliminadas"}` });
   }
+  if (edicion.efectosTramo.length > 0) {
+    const cantidad: number = edicion.efectosTramo.length;
+    const texto: string =
+      cantidad === 1 ? `Tramo ${textoEfecto(edicion.efectosTramo[0])}` : `${cantidad} tramos con velocidad o volumen propios`;
+    cambios.push({ id: "efectos", texto });
+  }
   if (edicion.clips.length > 0) {
     const cantidad: number = edicion.clips.length;
     cambios.push({ id: "clips", texto: `${cantidad} ${cantidad === 1 ? "clip insertado" : "clips insertados"}` });
@@ -277,6 +293,8 @@ export function restablecerCambio(edicion: Edicion, id: Exclude<IdCambio, "tramo
       return { ...edicion, clips: EDICION_INICIAL.clips };
     case "eliminados":
       return { ...edicion, eliminados: EDICION_INICIAL.eliminados };
+    case "efectos":
+      return { ...edicion, efectosTramo: EDICION_INICIAL.efectosTramo };
   }
 }
 

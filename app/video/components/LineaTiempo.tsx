@@ -26,6 +26,15 @@ export interface MarcaClip {
   alFinal: boolean;
 }
 
+/** Tramo con velocidad o volumen propios, que se dibuja como una franja azul. */
+export interface MarcaEfecto {
+  id: number;
+  inicio: number;
+  fin: number;
+  /** Texto corto del efecto, p. ej. «2× · silencio». */
+  texto: string;
+}
+
 /** Al mover el tramo entero o una parte eliminada: dónde se agarró y cómo estaba entonces. */
 interface AgarreTramo {
   clientX: number;
@@ -51,6 +60,8 @@ interface LineaTiempoProps {
   eliminados?: readonly Tramo[];
   /** Clips insertados en un punto concreto. */
   clips?: readonly MarcaClip[];
+  /** Tramos con velocidad o volumen propios (solo se muestran). */
+  efectos?: readonly MarcaEfecto[];
   /** Cambia el punto donde entra un clip (al arrastrar su marca). */
   onMoverClip?: (id: number, posicion: number) => void;
   /** Reemplaza las partes eliminadas: al moverlas, estirarlas, recuperarlas o marcar una nueva. */
@@ -86,6 +97,7 @@ export function LineaTiempo({
   rango,
   deshabilitado = false,
   eliminados = [],
+  efectos = [],
   clips = [],
   onMoverClip,
   onCambiarEliminados,
@@ -372,6 +384,16 @@ export function LineaTiempo({
             {asa("fin", rango.fin, "Salida del tramo")}
           </>
         )}
+        {efectos.map((efecto: MarcaEfecto) => (
+          <div
+            key={efecto.id}
+            title={`${formatearTiempoPreciso(efecto.inicio)} – ${formatearTiempoPreciso(efecto.fin)}: ${efecto.texto}`}
+            className="pointer-events-none absolute top-0 z-[4] h-3.5 overflow-hidden rounded-sm border-x border-sky-700 bg-sky-600/85 px-0.5 text-[9px] leading-3.5 font-semibold whitespace-nowrap text-white"
+            style={{ left: `${porcentaje(efecto.inicio)}%`, width: `${Math.max(0, porcentaje(efecto.fin) - porcentaje(efecto.inicio))}%` }}
+          >
+            {efecto.texto}
+          </div>
+        ))}
         {eliminados.map((parte: Tramo, indice: number) => {
           const texto: string = `${formatearTiempoPreciso(parte.inicio)} – ${formatearTiempoPreciso(parte.fin)}`;
           return (

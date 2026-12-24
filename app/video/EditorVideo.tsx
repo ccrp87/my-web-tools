@@ -152,22 +152,26 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const cambios: Cambio[] = resumenCambios(tramo, estado.edicion);
   const cambiosActivos: ReadonlySet<IdCambio> = new Set<IdCambio>(cambios.map((cambio: Cambio): IdCambio => cambio.id));
   const procesando: boolean = proceso.estado === "procesando";
-  // Quitar la selección es un solo paso del historial: suma la parte eliminada y vuelve al video entero.
-  const eliminarSeleccion: (() => void) | null =
+  // Usar la selección es un solo paso del historial: aplica el cambio y vuelve al video entero.
+  const usarSeleccion: ContextoHerramienta["usarSeleccion"] =
     tramo !== null && !procesando
-      ? (): void => {
-          historial.registrar(instantanea(), "eliminar");
-          estadoBase.cambiar({ eliminados: [...estadoBase.edicion.eliminados, tramo] });
+      ? (crear: (seleccion: Tramo, edicion: Edicion) => Partial<Edicion>, tipo: string): void => {
+          historial.registrar(instantanea(), tipo);
+          estadoBase.cambiar(crear(tramo, estadoBase.edicion));
           rangoBase.fijar(0, proceso.duracion);
           proceso.invalidar();
         }
       : null;
+  const eliminarSeleccion: (() => void) | null = usarSeleccion
+    ? (): void => usarSeleccion((seleccion: Tramo, edicion: Edicion): Partial<Edicion> => ({ eliminados: [...edicion.eliminados, seleccion] }), "eliminar")
+    : null;
   const contexto: ContextoHerramienta = {
     estado,
     rango,
     duracion: proceso.duracion,
     leerCabezal: transporte.leerTiempo,
     eliminarSeleccion,
+    usarSeleccion,
     buscar: transporte.buscar,
   };
 

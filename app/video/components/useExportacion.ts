@@ -1,5 +1,6 @@
 "use client";
 
+import { volumenesRelativos } from "../lib/efectos";
 import { useState } from "react";
 import { buildOutputFileName, formatearTiempoPreciso, getFileExtension } from "../lib/archivos";
 import { colocarPistas, duracionFinal, duracionesClips, piezasEdicion, soloTramo } from "../lib/edicion";
@@ -190,6 +191,7 @@ export function useExportacion(
       clips: edicion.clips.length,
       piezas,
       pistas: destino.tipo === "gif" ? [] : colocarPistas(tramoEfectivo, edicion),
+      volumenesTramo: volumenesRelativos(edicion.efectosTramo, tramoEfectivo.inicio),
       duracion,
       tamano: dimensiones ?? TAMANO_POR_DEFECTO,
       idiomaSubtitulos: conSubtitulos && edicion.subtitulos ? edicion.subtitulos.idioma : null,
