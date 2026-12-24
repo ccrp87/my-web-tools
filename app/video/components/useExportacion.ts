@@ -6,6 +6,7 @@ import { buildOutputFileName, formatearTiempoPreciso, getFileExtension } from ".
 import { par } from "../lib/argumentos";
 import { cajaArchivo, intervaloEnResultado, marcoGirado } from "../lib/capas";
 import type { CapaColocada } from "../lib/capas";
+import type { CajaPx } from "../lib/anotaciones";
 import { colocarPistas, duracionFinal, duracionesClips, piezasEdicion, segundoEnResultado, soloTramo } from "../lib/edicion";
 import type { Edicion, Tramo } from "../lib/edicion";
 import { argumentosExportacion, datosContenedor } from "../lib/exportacion";
@@ -24,7 +25,7 @@ import type { TipoFotograma } from "../lib/fotograma";
 import { ajustarSubtitulos, escribirSrt } from "../lib/subtitulos";
 import type { Cue } from "../lib/subtitulos";
 import { mapearSubtitulos } from "../lib/piezas";
-import { renderizarImagen, renderizarTexto } from "../lib/renderCapas";
+import { renderizarAnotacion, renderizarImagen, renderizarTexto } from "../lib/renderCapas";
 import type { ImagenRenderizada } from "../lib/renderCapas";
 import type { Pieza } from "../lib/piezas";
 import type { Dimensiones } from "./useTransporte";
@@ -114,6 +115,12 @@ async function prepararCapas(edicion: Edicion, tramo: Tramo, base: Dimensiones):
         ancho: imagen.ancho,
         alto: imagen.alto,
       });
+      continue;
+    }
+    if (capa.tipo === "forma" || capa.tipo === "trazo") {
+      const anotacion: { archivo: File; caja: CajaPx } = await renderizarAnotacion(capa, marco, nombre);
+      preparadas.archivos.push(anotacion.archivo);
+      preparadas.colocadas.push({ tipo: "imagen", ...intervalo, ...anotacion.caja });
       continue;
     }
     const caja: ReturnType<typeof cajaArchivo> = cajaArchivo(capa, marco);

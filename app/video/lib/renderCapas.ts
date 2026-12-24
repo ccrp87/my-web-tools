@@ -1,5 +1,7 @@
 import { COLOR_FONDO_TEXTO, FUENTE_TEXTO, MEDIDAS_TEXTO, PESO_TEXTO } from "./capas";
-import type { CapaTexto } from "./capas";
+import type { CapaAnotacion, CapaTexto } from "./capas";
+import { cajaAnotacion, dibujarAnotacion } from "./anotaciones";
+import type { CajaPx, Marco } from "./anotaciones";
 
 /**
  * Convierte las capas de texto e imagen en PNG del tamaño exacto en que se
@@ -123,4 +125,14 @@ export async function renderizarImagen(archivo: File, ancho: number, alto: numbe
   dibujo.imageSmoothingQuality = "high";
   dibujo.drawImage(imagen, 0, 0, ancho, alto);
   return lienzoPng(lienzo, nombre);
+}
+
+/** Dibuja una forma o un trazo como PNG del tamaño de su caja, y devuelve también dónde va. */
+export async function renderizarAnotacion(capa: CapaAnotacion, marco: Marco, nombre: string): Promise<{ archivo: File; caja: CajaPx }> {
+  const caja: CajaPx = cajaAnotacion(capa, marco);
+  const lienzo: HTMLCanvasElement = document.createElement("canvas");
+  lienzo.width = caja.ancho;
+  lienzo.height = caja.alto;
+  dibujarAnotacion(contexto2d(lienzo), capa, marco, caja);
+  return { archivo: await lienzoPng(lienzo, nombre), caja };
 }

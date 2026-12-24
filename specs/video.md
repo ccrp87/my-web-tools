@@ -67,7 +67,7 @@ cámara. El archivo nunca sale del equipo.
 | U | Unir clips | Lista de clips insertados: añadir, subir, bajar, quitar, con su duración. Cada clip entra en un segundo del principal («Entra: en m:ss.d», botones «Cabezal» y «Al final») o al final. Al añadirlos entran en el cabezal si no está en 0. Cada clip se encaja al tamaño del principal con bandas negras, a 30 fps, y recibe la misma velocidad, giro y audio | Clips |
 | M | Pistas de audio | Lista de pistas (MP3, WAV, M4A, AAC, OGG, OPUS, FLAC…): añadir, subir, bajar, quitar, con su duración. Cada pista empieza en un segundo del video abierto («Empieza: en m:ss.d», botón «Cabezal»; al añadirlas, en el cabezal). Forma de onda del archivo entero con la parte que suena resaltada: se arrastran sus bordes (o ← y → con foco) o se marca otra parte arrastrando sobre la onda (mínimo 0,2 s); arrastrar dentro de la parte resaltada la mueve sin cambiar su largo; un clic sobre la onda escucha desde ese punto; «▶ Escuchar» reproduce solo esa parte y «Todo» vuelve al archivo entero. Volumen 25/50/100/150/200 %. «Bajar el original mientras suena» (activo por defecto) deja el audio original al 30 % mientras suena | Pistas de audio |
 | E | Velocidad y volumen por tramo | «Nuevo tramo»: velocidad 0,25×–4× y volumen Silencio/50/100/150/200 %; «Aplicar a la selección» lo crea sobre el tramo marcado con I y O (desactivado sin selección o si ambos valores son 1) y vuelve al video entero. Lista de tramos: clic en el tiempo lleva el cabezal, cada uno con sus controles editables y ✕ para quitarlo. Se multiplica por la velocidad y el volumen generales; si dos tramos se pisan manda el último de la lista | Efectos por tramo |
-| C | Capas | Botones «Texto», «Imagen…» y «Video…»: la capa nueva cubre la selección (I/O, y vuelve al video entero) o 3 s desde el cabezal. Lista de capas: clic la elige y lleva el cabezal a su inicio; ↑/↓ cambian el orden (las de abajo quedan encima); ✕ (o Supr con la capa elegida) la quita. Capa elegida: texto (varias líneas), tamaño S/M/L/XL, color (6 muestras o selector) y «Fondo» (recuadro oscuro; sin él, sombra); imagen o video: ancho 20/35/50/75/100 % del fotograma con su proporción. «Desde» y «Hasta» con botón «Cabezal». El video de una capa va sin sonido | Capas superpuestas |
+| C | Capas | Botones «Texto», «Imagen…» y «Video…»: la capa nueva cubre la selección (I/O, y vuelve al video entero) o 3 s desde el cabezal. Lista de capas: clic la elige y lleva el cabezal a su inicio; ↑/↓ cambian el orden (las de abajo quedan encima); ✕ (o Supr con la capa elegida) la quita. Capa elegida: texto (varias líneas), tamaño S/M/L/XL, color (6 muestras o selector) y «Fondo» (recuadro oscuro; sin él, sombra); imagen o video: ancho 20/35/50/75/100 % del fotograma con su proporción. «Desde» y «Hasta» con botón «Cabezal». El video de una capa va sin sonido. «Anotaciones»: 20 emoticonos (se añaden como texto sin fondo) y herramientas de dibujo flecha, línea, rectángulo, elipse y trazo a mano, con color, grosor Fino/Medio/Grueso y «Relleno» (rectángulo y elipse); con una activa, arrastrar sobre la vista previa crea una capa por forma o trazo; pulsarla otra vez o Escape deja de dibujar. Una anotación elegida cambia color, grosor y relleno | Capas superpuestas y anotaciones |
 
 Al cambiar de herramienta no se pierde nada. Cualquier cambio de la
 edición, del tramo o de las opciones de exportación descarta el
@@ -104,6 +104,12 @@ resultado anterior.
   de la elegida cambia su tamaño. Elegirla aquí o en su carril abre la
   herramienta C. El video de una capa sigue al principal (resincroniza
   si se desfasa más de 0,3 s) y se oculta al terminar.
+- Las formas y trazos se dibujan en un lienzo con la misma función que
+  genera el PNG exportado. El asa de una flecha o línea está en su punta
+  (cambia el extremo); la de un rectángulo o elipse, en la esquina. Un
+  trazo a mano solo se mueve. Con una herramienta de dibujo activa, la
+  vista previa entera es la zona de dibujo (cursor en cruz) y muestra el
+  borrador mientras se arrastra; un clic sin arrastrar no crea nada.
 - La vista previa no reproduce los clips: solo el video abierto. Las
   pistas suenan sincronizadas (resincroniza si se desfasan más de 0,3 s)
   y bajan el video mientras suenan si atenúan el original. En un efecto
@@ -143,6 +149,10 @@ antes de escalar y del formato final (o de la paleta del GIF). Los videos
 llevan `setpts=PTS-STARTPTS+a/TB` y su escala, con `eof_action=pass`
 para desaparecer al acabar. La exportación «Audio» las ignora y la
 «Imagen» del fotograma no las incluye.
+
+Anotaciones: cada forma o trazo se dibuja como PNG transparente del
+tamaño de su caja (con el grosor y la punta de la flecha) en píxeles del
+fotograma final, y se superpone igual que una imagen en esa posición.
 
 | Tipo | Opciones | Salida |
 |---|---|---|
