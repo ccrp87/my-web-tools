@@ -196,6 +196,11 @@ export function LineaTiempo({
       return;
     }
     evento.stopPropagation();
+    // El botón derecho solo lleva el cabezal ahí: el menú contextual actúa sobre ese punto.
+    if (evento.button === 2) {
+      aplicar("cabezal", tiempoEn(evento.clientX));
+      return;
+    }
     refPista.current?.setPointerCapture(evento.pointerId);
     refArrastre.current = arrastre;
     const parte: Tramo | undefined = refEliminado.current === null ? undefined : eliminados[refEliminado.current];
@@ -360,6 +365,7 @@ export function LineaTiempo({
         onPointerUp={soltar}
         onPointerCancel={soltar}
         aria-label="Línea de tiempo"
+        data-menu-linea="principal"
         className={`relative mx-1.5 h-11 ${modoBorrar ? "cursor-crosshair" : "cursor-pointer"} touch-none select-none overflow-visible rounded-md bg-[repeating-linear-gradient(90deg,#c7d2fe_0_14px,#a5b4fc_14px_15px)] dark:bg-[repeating-linear-gradient(90deg,#312e81_0_14px,#3730a3_14px_15px)]`}
       >
         {rango && (
@@ -399,6 +405,7 @@ export function LineaTiempo({
           return (
             <div
               key={indice}
+              data-menu-video={`eliminado:${indice}`}
               role="group"
               aria-label={`Parte eliminada ${texto}. Arrástrala o usa ← y → para moverla; Supr la recupera`}
               tabIndex={deshabilitado || !puedeBorrar ? -1 : 0}
@@ -452,6 +459,7 @@ export function LineaTiempo({
           return (
             <div
               key={clip.id}
+              data-menu-video={`clip:${clip.id}`}
               role="slider"
               aria-label={`Punto de entrada del clip ${clip.numero}: ${clip.nombre}${clip.alFinal ? " (al final)" : ""}`}
               aria-valuemin={0}

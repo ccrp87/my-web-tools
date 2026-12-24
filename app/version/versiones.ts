@@ -16,13 +16,13 @@ export type AppConVersion =
 
 export const VERSIONES_APPS: Readonly<Record<AppConVersion, string>> = {
   dbml: "1.1.0",
-  imagen: "1.21.0",
+  imagen: "1.21.1",
   masbarato: "1.0.0",
   mermaid: "1.0.0",
   pizarra: "1.1.0",
   transcribir: "1.0.0",
   vacaciones: "1.0.0",
-  video: "1.11.0",
+  video: "1.12.0",
 };
 
 const PATRON_SEMVER: RegExp = /^\d+\.\d+\.\d+$/;

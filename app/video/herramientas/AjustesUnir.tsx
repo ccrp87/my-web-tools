@@ -3,14 +3,14 @@
 import { useRef } from "react";
 import { BotonArchivo, Ajuste, CLASE_BOTON, CLASE_BOTON_ICONO } from "../components/Controles";
 import { IconoVideo } from "../components/IconoVideo";
-import { ACCEPT_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
-import { leerDuracion } from "../lib/duracionVideo";
-import type { ClipUnido, Edicion } from "../lib/edicion";
-import { mover, siguienteId } from "../lib/lista";
+import { insertarClips } from "../components/insercion";
+import { ACCEPT_VIDEO, formatearTiempoPreciso } from "../lib/archivos";
+import type { ClipUnido } from "../lib/edicion";
+import { mover } from "../lib/lista";
 import type { ContextoHerramienta } from "./tipos";
 
 export function AjustesUnir({ estado, leerCabezal, buscar }: ContextoHerramienta): React.JSX.Element {
-  const { edicion, cambiar, actualizar } = estado;
+  const { edicion, cambiar } = estado;
   const siguienteIdRef = useRef<number>(1);
   const clips: readonly ClipUnido[] = edicion.clips;
 
@@ -21,26 +21,7 @@ export function AjustesUnir({ estado, leerCabezal, buscar }: ContextoHerramienta
   const anadir = (archivos: File[]): void => {
     // Con el cabezal avanzado, los clips nuevos entran ahí; en el segundo 0, al final.
     const cabezal: number = leerCabezal();
-    const posicion: number | null = cabezal > 0 ? cabezal : null;
-    // Los ids siguen al mayor existente: tras recargar la página no se repiten.
-    siguienteIdRef.current = siguienteId(clips, siguienteIdRef.current);
-    const nuevos: ClipUnido[] = archivos.filter(isAcceptedVideoFile).map(
-      (archivo: File): ClipUnido => ({ id: siguienteIdRef.current++, archivo, duracion: null, posicion }),
-    );
-    if (nuevos.length === 0) {
-      return;
-    }
-    cambiar({ clips: [...clips, ...nuevos] });
-    for (const nuevo of nuevos) {
-      void leerDuracion(nuevo.archivo).then((duracion: number | null): void =>
-        actualizar(
-          (actual: Edicion): Edicion => ({
-            ...actual,
-            clips: actual.clips.map((clip: ClipUnido): ClipUnido => (clip.id === nuevo.id ? { ...clip, duracion } : clip)),
-          }),
-        ),
-      );
-    }
+    insertarClips(estado, archivos, cabezal > 0 ? cabezal : null, siguienteIdRef);
   };
 
   return (

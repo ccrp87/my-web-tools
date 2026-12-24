@@ -153,6 +153,7 @@ export function CapasPrevia({
           <div
             key={capa.id}
             data-capa=""
+            data-menu-video={`capa:${capa.id}`}
             onPointerDown={(evento: ReactPointerEvent<HTMLElement>): void => empezar("mover", capa, evento)}
             onPointerMove={mover}
             onPointerUp={soltar}
