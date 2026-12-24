@@ -128,7 +128,7 @@ export function CarrilesCapas({ capas, duracion, tiempo, capaActiva, deshabilita
         const nombre: string = nombreCapa(capa);
         const elegida: boolean = capa.id === capaActiva;
         return (
-          <div key={capa.id} className="relative h-6 rounded bg-black/[.04] dark:bg-white/[.05]">
+          <div key={capa.id} data-menu-linea="" data-menu-video={`capa:${capa.id}`} className="relative h-6 rounded bg-black/[.04] dark:bg-white/[.05]">
             <div
               className={`absolute inset-y-0 overflow-hidden rounded border text-violet-800 select-none dark:text-violet-200 ${
                 elegida ? "border-violet-600 bg-violet-500/40" : "border-violet-500/70 bg-violet-500/20"

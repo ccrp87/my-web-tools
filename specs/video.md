@@ -117,6 +117,27 @@ resultado anterior.
   y bajan el video mientras suenan si atenúan el original. En un efecto
   por tramo la vista previa usa su velocidad (`playbackRate`) y su volumen.
 
+## Menú contextual (clic derecho)
+- En la vista previa, la línea de tiempo y los carriles de pistas y capas, el
+  clic derecho abre un menú (el mismo componente que Editar imagen,
+  `app/imagen/components/MenuContextual.tsx`). En la línea de tiempo y los
+  carriles actúa sobre el segundo bajo el cursor («aquí») y lleva el cabezal
+  ahí; en la vista previa, sobre el cabezal. En campos de texto queda el menú
+  del navegador. Exportando solo se deja reproducir o pausar.
+- Según lo que hay debajo (atributo `data-menu-video`):
+  - Parte borrada: «Recuperar esta parte».
+  - Tramo con velocidad o volumen (franja azul): «Quitar la velocidad y el
+    volumen de este tramo».
+  - Clip: «Ajustar los clips…» (abre Unir clips) y «Quitar este clip».
+  - Pista de audio: «Ajustar la pista…» y «Quitar esta pista».
+  - Capa (en la vista previa o su carril): «Editar la capa…» y «Quitar esta capa».
+- Siempre: «Marcar la entrada/salida aquí» (I/O), «Insertar un clip aquí…» e
+  «Insertar una pista de audio aquí…» (selector de archivos; lo insertado
+  entra en ese segundo y se abre su panel) y «Reproducir/Pausar».
+- Con selección: «Velocidad y volumen de la selección…» (abre la herramienta
+  E), «Quitar la selección» y «Borrar la selección» (Supr).
+- Todo pasa por el historial (Ctrl+Z).
+
 ## Exportar (un solo comando de FFmpeg)
 El orden es: tramo (`-ss`/`-t` de entrada), luego el principal se parte
 en piezas (sin las partes eliminadas, cortado en los puntos de

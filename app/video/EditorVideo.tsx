@@ -13,6 +13,8 @@ import { useExportacion } from "./components/useExportacion";
 import { useHistorial } from "./components/useHistorial";
 import { useProyectoGuardado } from "./components/useProyectoGuardado";
 import { useProyectoArchivo } from "./components/useProyectoArchivo";
+import { useMenuVideo } from "./components/useMenuVideo";
+import type { MenuVideo } from "./components/useMenuVideo";
 import type { ProyectoArchivo } from "./components/useProyectoArchivo";
 import type { ProyectoVideo } from "./lib/paquete";
 import type { ProyectoGuardado, ProyectoRecuperado } from "./components/useProyectoGuardado";
@@ -193,6 +195,24 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
   const eliminarSeleccion: (() => void) | null = usarSeleccion
     ? (): void => usarSeleccion((seleccion: Tramo, edicion: Edicion): Partial<Edicion> => ({ eliminados: [...edicion.eliminados, seleccion] }), "eliminar")
     : null;
+  const quitarCapa = (id: number): void => {
+    estado.cambiar({ capas: estado.edicion.capas.filter((capa: Capa): boolean => capa.id !== id) });
+    if (capaActiva === id) {
+      setCapaActiva(null);
+    }
+  };
+  const menuVideo: MenuVideo = useMenuVideo({
+    estado,
+    rango,
+    duracion: proceso.duracion,
+    transporte,
+    haySeleccion: tramo !== null,
+    eliminarSeleccion,
+    ocupado: procesando,
+    onHerramienta: setIdHerramienta,
+    onElegirCapa: (id: number): void => elegirCapa(id),
+    onQuitarCapa: quitarCapa,
+  });
   const contexto: ContextoHerramienta = {
     estado,
     rango,
@@ -331,8 +351,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
       transporte.paso(evento.key === "ArrowLeft" ? -1 : 1);
     } else if (hayVideo && !procesando && (evento.key === "Delete" || evento.key === "Backspace") && idHerramienta === "capas" && capaActiva !== null) {
       evento.preventDefault();
-      estado.cambiar({ capas: estado.edicion.capas.filter((capa: Capa): boolean => capa.id !== capaActiva) });
-      setCapaActiva(null);
+      quitarCapa(capaActiva);
     } else if (hayVideo && (evento.key === "Delete" || evento.key === "Backspace") && eliminarSeleccion) {
       evento.preventDefault();
       eliminarSeleccion();
@@ -374,6 +393,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
         }}
       />
       {proyectoArchivo.elementos}
+      {menuVideo.elementos}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <BarraHerramientas
           activa={idHerramienta}
@@ -381,7 +401,10 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
           deshabilitada={procesando}
           onElegir={setIdHerramienta}
         />
-        <section className="flex h-[70vh] min-w-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1">
+        <section
+          onContextMenu={proceso.url && grabacion.estado !== "grabando" ? menuVideo.abrir : undefined}
+          className="flex h-[70vh] min-w-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1"
+        >
           <LienzoVideo
             proceso={proceso}
             videoRef={videoRef}

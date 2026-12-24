@@ -4,10 +4,10 @@ import { useRef } from "react";
 import { BotonArchivo, Ajuste, CLASE_BOTON, CLASE_BOTON_ICONO, Interruptor, Segmentos } from "../components/Controles";
 import type { OpcionSegmento } from "../components/Controles";
 import { IconoVideo } from "../components/IconoVideo";
-import { ACCEPT_AUDIO, esArchivoAudio, formatearTiempoPreciso } from "../lib/archivos";
-import { leerDuracion } from "../lib/duracionVideo";
-import type { Edicion, PistaAudio } from "../lib/edicion";
-import { mover, siguienteId } from "../lib/lista";
+import { insertarPistas } from "../components/insercion";
+import { ACCEPT_AUDIO, formatearTiempoPreciso } from "../lib/archivos";
+import type { PistaAudio } from "../lib/edicion";
+import { mover } from "../lib/lista";
 import { RecortePista } from "./RecortePista";
 import type { ContextoHerramienta } from "./tipos";
 
@@ -20,7 +20,7 @@ const VOLUMENES_PISTA: readonly OpcionSegmento<string>[] = [
 ];
 
 export function AjustesPistas({ estado, leerCabezal, buscar }: ContextoHerramienta): React.JSX.Element {
-  const { edicion, cambiar, actualizar } = estado;
+  const { edicion, cambiar } = estado;
   const siguienteIdRef = useRef<number>(1);
   const pistas: readonly PistaAudio[] = edicion.pistasAudio;
 
@@ -29,37 +29,7 @@ export function AjustesPistas({ estado, leerCabezal, buscar }: ContextoHerramien
   };
 
   const anadir = (archivos: File[]): void => {
-    const posicion: number = leerCabezal();
-    siguienteIdRef.current = siguienteId(pistas, siguienteIdRef.current);
-    // Un mismo evento repetido trae los mismos objetos File: no se añaden dos veces.
-    // Elegir otra vez el archivo en el disco crea un File nuevo y sí se añade.
-    const yaAnadidos: ReadonlySet<File> = new Set<File>(pistas.map((pista: PistaAudio): File => pista.archivo));
-    const nuevas: PistaAudio[] = archivos.filter((archivo: File): boolean => esArchivoAudio(archivo) && !yaAnadidos.has(archivo)).map(
-      (archivo: File): PistaAudio => ({
-        id: siguienteIdRef.current++,
-        archivo,
-        duracion: null,
-        posicion,
-        volumen: 1,
-        atenuarOriginal: true,
-        recorteInicio: 0,
-        recorteFin: null,
-      }),
-    );
-    if (nuevas.length === 0) {
-      return;
-    }
-    cambiar({ pistasAudio: [...pistas, ...nuevas] });
-    for (const nueva of nuevas) {
-      void leerDuracion(nueva.archivo).then((duracion: number | null): void =>
-        actualizar(
-          (actual: Edicion): Edicion => ({
-            ...actual,
-            pistasAudio: actual.pistasAudio.map((pista: PistaAudio): PistaAudio => (pista.id === nueva.id ? { ...pista, duracion } : pista)),
-          }),
-        ),
-      );
-    }
+    insertarPistas(estado, archivos, leerCabezal(), siguienteIdRef);
   };
 
   return (

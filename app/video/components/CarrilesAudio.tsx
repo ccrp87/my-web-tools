@@ -167,7 +167,7 @@ export function CarrilesAudio({ pistas, duracion, aResultado, tiempo, deshabilit
       className={`relative mx-1.5 mt-1 flex touch-none flex-col gap-1 ${deshabilitado ? "opacity-60" : ""}`}
     >
       {pistas.map((pista: CarrilPista) => (
-        <div key={pista.id} className="relative h-8 rounded bg-black/[.04] dark:bg-white/[.05]">
+        <div key={pista.id} data-menu-linea="" data-menu-video={`pista:${pista.id}`} className="relative h-8 rounded bg-black/[.04] dark:bg-white/[.05]">
           <BarraPista
             pista={pista}
             izquierda={porcentaje(pista.inicio)}
