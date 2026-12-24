@@ -52,6 +52,7 @@ const TRAZOS_VIDEO = {
   ),
   velocidad: <path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0" />,
   tramos: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  capas: <path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5" />,
   subtitulos: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />

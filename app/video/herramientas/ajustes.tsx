@@ -1,6 +1,7 @@
 "use client";
 
 import { AjustesAudio, AjustesGirar, AjustesRecortar, AjustesVelocidad } from "./AjustesSimples";
+import { AjustesCapas } from "./AjustesCapas";
 import { AjustesEfectos } from "./AjustesEfectos";
 import { AjustesPistas } from "./AjustesPistas";
 import { AjustesSubtitulos } from "./AjustesSubtitulos";
@@ -17,4 +18,5 @@ export const AJUSTES_HERRAMIENTA: Record<IdHerramienta, (contexto: ContextoHerra
   subtitulos: AjustesSubtitulos,
   unir: AjustesUnir,
   pistas: AjustesPistas,
+  capas: AjustesCapas,
 };

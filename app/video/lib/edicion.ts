@@ -1,4 +1,5 @@
 import { formatearTiempoPreciso } from "./archivos";
+import type { Capa } from "./capas";
 import type { Rotacion } from "./argumentos";
 import { textoEfecto, velocidadesRelativas } from "./efectos";
 import type { EfectoTramo } from "./efectos";
@@ -94,6 +95,8 @@ export interface Edicion {
   pistasAudio: readonly PistaAudio[];
   /** Partes del video abierto con su propia velocidad o volumen. */
   efectosTramo: readonly EfectoTramo[];
+  /** Texto, imágenes y videos superpuestos; las últimas quedan encima. */
+  capas: readonly Capa[];
 }
 
 export const EDICION_INICIAL: Edicion = {
@@ -108,6 +111,7 @@ export const EDICION_INICIAL: Edicion = {
   eliminados: [],
   pistasAudio: [],
   efectosTramo: [],
+  capas: [],
 };
 
 /** Completa una edición guardada por una versión anterior con los campos que falten. */
@@ -119,10 +123,11 @@ export function completarEdicion(parcial: Partial<Edicion>): Edicion {
     eliminados: parcial.eliminados ?? [],
     pistasAudio: (parcial.pistasAudio ?? []).map(completarPista),
     efectosTramo: parcial.efectosTramo ?? [],
+    capas: parcial.capas ?? [],
   };
 }
 
-export type IdCambio = "tramo" | "eliminados" | "efectos" | "velocidad" | "giro" | "audio" | "pistas" | "subtitulos" | "clips";
+export type IdCambio = "tramo" | "eliminados" | "efectos" | "velocidad" | "giro" | "audio" | "pistas" | "subtitulos" | "clips" | "capas";
 
 export interface Cambio {
   id: IdCambio;
@@ -265,6 +270,10 @@ export function resumenCambios(tramo: Tramo | null, edicion: Edicion): Cambio[] 
     const cantidad: number = edicion.pistasAudio.length;
     cambios.push({ id: "pistas", texto: `${cantidad} ${cantidad === 1 ? "pista de audio" : "pistas de audio"}` });
   }
+  if (edicion.capas.length > 0) {
+    const cantidad: number = edicion.capas.length;
+    cambios.push({ id: "capas", texto: `${cantidad} ${cantidad === 1 ? "capa superpuesta" : "capas superpuestas"}` });
+  }
   if (edicion.subtitulos) {
     cambios.push({ id: "subtitulos", texto: `Subtítulos: ${edicion.subtitulos.nombre}` });
   }
@@ -295,6 +304,8 @@ export function restablecerCambio(edicion: Edicion, id: Exclude<IdCambio, "tramo
       return { ...edicion, eliminados: EDICION_INICIAL.eliminados };
     case "efectos":
       return { ...edicion, efectosTramo: EDICION_INICIAL.efectosTramo };
+    case "capas":
+      return { ...edicion, capas: EDICION_INICIAL.capas };
   }
 }
 

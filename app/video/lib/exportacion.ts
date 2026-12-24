@@ -1,5 +1,6 @@
 import { cadenaAtempo, filtroTransformacion, par } from "./argumentos";
 import type { Rotacion } from "./argumentos";
+import type { CapaColocada } from "./capas";
 import { VOLUMEN_ATENUADO } from "./edicion";
 import type { PistaColocada } from "./edicion";
 import type { IntervaloVolumen } from "./efectos";
@@ -9,7 +10,7 @@ import type { Pieza } from "./piezas";
 
 /**
  * Comando único de FFmpeg que aplica toda la edición acumulada (tramo, clips,
- * velocidad, giro, audio y subtítulos) y codifica al formato elegido.
+ * velocidad, giro, audio, capas y subtítulos) y codifica al formato elegido.
  * Las comas dentro de expresiones de filtros van escapadas (`\,`).
  */
 
@@ -91,6 +92,11 @@ export interface PlanExportacion {
    * tramo (antes de cortar y de cambiar la velocidad).
    */
   volumenesTramo: readonly IntervaloVolumen[];
+  /**
+   * Capas superpuestas (PNG ya renderizados o videos), en el tiempo y los
+   * píxeles del resultado girado; son los archivos que siguen a las pistas.
+   */
+  capas: readonly CapaColocada[];
   /** Duración del resultado en segundos (para el silencio de base y la atenuación). */
   duracion: number;
   /** Tamaño al que se encajan los clips unidos (el del video principal). */
@@ -247,8 +253,8 @@ function grafoUnion(plan: PlanExportacion, conVideo: boolean, conAudio: boolean)
   return { filtros, video: "[vu]", audio: conAudio ? "[au]" : null };
 }
 
-/** Filtros de video comunes (velocidad y giro) más los propios de la salida. */
-function cadenaVideo(plan: PlanExportacion, salida: SalidaVideo | SalidaGif): string {
+/** Filtros de video comunes: velocidad y giro. */
+function filtrosComunes(plan: PlanExportacion): string[] {
   const filtros: string[] = [];
   if (plan.velocidad !== 1) {
     filtros.push(`setpts=PTS/${plan.velocidad}`);
@@ -257,16 +263,57 @@ function cadenaVideo(plan: PlanExportacion, salida: SalidaVideo | SalidaGif): st
   if (giro) {
     filtros.push(giro);
   }
+  return filtros;
+}
+
+/** Filtros propios de la salida: paleta del GIF, o escala y formato del video. */
+function filtrosSalida(salida: SalidaVideo | SalidaGif): string[] {
   if (salida.tipo === "gif") {
     const escala: string = salida.ancho === null ? "" : `,scale=min(${salida.ancho}\\,iw):-1:flags=lanczos`;
-    filtros.push(`fps=${salida.fps}${escala},split[g1][g2];[g1]palettegen[p];[g2][p]paletteuse=dither=bayer`);
-  } else {
-    if (salida.resolucion !== "original") {
-      filtros.push(`scale=-2:min(${salida.resolucion}\\,ih)`);
-    }
-    filtros.push("format=yuv420p");
+    return [`fps=${salida.fps}${escala},split[g1][g2];[g1]palettegen[p];[g2][p]paletteuse=dither=bayer`];
   }
-  return filtros.join(",");
+  const filtros: string[] = [];
+  if (salida.resolucion !== "original") {
+    filtros.push(`scale=-2:min(${salida.resolucion}\\,ih)`);
+  }
+  filtros.push("format=yuv420p");
+  return filtros;
+}
+
+/**
+ * Superpone las capas sobre `base` (el video ya girado) en orden: la última
+ * queda encima. Las imágenes son PNG de un solo fotograma, que `overlay`
+ * repite; los videos se retrasan a su inicio y se ocultan al acabar.
+ * Devuelve la etiqueta del video resultante.
+ */
+function superponerCapas(filtros: string[], base: string, plan: PlanExportacion): string {
+  let actual: string = base;
+  plan.capas.forEach((capa: CapaColocada, indice: number): void => {
+    let fuente: string = `[${plan.clips + plan.pistas.length + 1 + indice}:v]`;
+    if (capa.tipo === "video") {
+      filtros.push(`${fuente}setpts=PTS-STARTPTS+${segundos(capa.inicio)}/TB,scale=${capa.ancho}:${capa.alto}[c${indice}]`);
+      fuente = `[c${indice}]`;
+    }
+    const salida: string = `[o${indice}]`;
+    const fin: string = capa.tipo === "video" ? ":eof_action=pass" : "";
+    filtros.push(
+      `${actual}${fuente}overlay=x=${capa.x}:y=${capa.y}:enable=between(t\\,${segundos(capa.inicio)}\\,${segundos(capa.fin)})${fin}${salida}`,
+    );
+    actual = salida;
+  });
+  return actual;
+}
+
+/** Cadena de video completa desde `entrada` hasta `[v]`, con las capas entre el giro y la salida. */
+function grafoVideo(filtros: string[], entrada: string, plan: PlanExportacion, salida: SalidaVideo | SalidaGif): void {
+  const comunes: string[] = filtrosComunes(plan);
+  if (plan.capas.length === 0) {
+    filtros.push(`${entrada}${[...comunes, ...filtrosSalida(salida)].join(",")}[v]`);
+    return;
+  }
+  filtros.push(`${entrada}${comunes.length > 0 ? comunes.join(",") : "null"}[vb]`);
+  const conCapas: string = superponerCapas(filtros, "[vb]", plan);
+  filtros.push(`${conCapas}${filtrosSalida(salida).join(",")}[v]`);
 }
 
 function cadenaAudio(plan: PlanExportacion): string | null {
@@ -332,8 +379,8 @@ function mezclarPistas(filtros: string[], base: string | null, plan: PlanExporta
 
 /**
  * Argumentos del comando de exportación. `adicionales` son las rutas de los
- * clips (en orden), las de las pistas de audio y, si hay, la del archivo SRT
- * de subtítulos.
+ * clips (en orden), las de las pistas de audio, las de las capas y, si hay,
+ * la del archivo SRT de subtítulos.
  */
 export function argumentosExportacion(
   entrada: string,
@@ -353,7 +400,7 @@ export function argumentosExportacion(
   const mapas: string[] = [];
 
   if (destino.tipo !== "audio") {
-    filtros.push(`${grafo.video}${cadenaVideo(plan, destino)}[v]`);
+    grafoVideo(filtros, grafo.video, plan, destino);
     mapas.push("-map", "[v]");
   }
 
@@ -380,7 +427,7 @@ export function argumentosExportacion(
   const subtitulos: boolean = destino.tipo === "video" && plan.idiomaSubtitulos !== null;
   const codecSubtitulos: string | null = destino.tipo === "video" ? datosContenedor(destino.contenedor).codecSubtitulos : null;
   if (subtitulos && codecSubtitulos) {
-    mapas.push("-map", `${plan.clips + plan.pistas.length + 1}:0`);
+    mapas.push("-map", `${plan.clips + plan.pistas.length + plan.capas.length + 1}:0`);
   }
 
   const argumentos: string[] = [...entradas(entrada, adicionales, plan)];

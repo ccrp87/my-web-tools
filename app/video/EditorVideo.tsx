@@ -27,6 +27,8 @@ import type { Transporte } from "./components/useTransporte";
 import { HERRAMIENTAS } from "./herramientas/registro";
 import type { ContextoHerramienta, DatosHerramienta, IdHerramienta } from "./herramientas/tipos";
 import { DESCRIPCION_FORMATOS_VIDEO, formatFileSize, formatTimestamp } from "./lib/archivos";
+import { ajustarCapa } from "./lib/capas";
+import type { AjusteCapa, Capa } from "./lib/capas";
 import { duracionFinal, resumenCambios } from "./lib/edicion";
 import type { AjustePista, Cambio, ClipUnido, Edicion, IdCambio, PistaAudio, Tramo } from "./lib/edicion";
 
@@ -98,6 +100,7 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     },
   };
   const [idHerramienta, setIdHerramienta] = useState<IdHerramienta>("recortar");
+  const [capaActiva, setCapaActiva] = useState<number | null>(null);
   const herramienta: DatosHerramienta =
     HERRAMIENTAS.find((datos: DatosHerramienta): boolean => datos.id === idHerramienta) ?? HERRAMIENTAS[0];
 
@@ -173,6 +176,21 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     eliminarSeleccion,
     usarSeleccion,
     buscar: transporte.buscar,
+    capaActiva,
+    elegirCapa: setCapaActiva,
+  };
+
+  // Elegir una capa en la vista previa o la línea de tiempo abre su panel.
+  const elegirCapa = (id: number): void => {
+    setCapaActiva(id);
+    setIdHerramienta("capas");
+  };
+
+  // Mover, redimensionar o cambiar el intervalo de una capa desde la vista previa o su carril.
+  const cambiarCapa = (id: number, ajuste: AjusteCapa): void => {
+    estado.cambiar({
+      capas: estado.edicion.capas.map((capa: Capa): Capa => (capa.id === id ? ajustarCapa(capa, ajuste, proceso.duracion) : capa)),
+    });
   };
 
   const moverClip = (id: number, posicion: number): void => {
@@ -260,6 +278,10 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
     } else if (hayVideo && (evento.key === "ArrowLeft" || evento.key === "ArrowRight")) {
       evento.preventDefault();
       transporte.paso(evento.key === "ArrowLeft" ? -1 : 1);
+    } else if (hayVideo && !procesando && (evento.key === "Delete" || evento.key === "Backspace") && idHerramienta === "capas" && capaActiva !== null) {
+      evento.preventDefault();
+      estado.cambiar({ capas: estado.edicion.capas.filter((capa: Capa): boolean => capa.id !== capaActiva) });
+      setCapaActiva(null);
     } else if (hayVideo && (evento.key === "Delete" || evento.key === "Backspace") && eliminarSeleccion) {
       evento.preventDefault();
       eliminarSeleccion();
@@ -314,6 +336,9 @@ export function EditorVideo({ urlVolver }: EditorVideoProps): React.JSX.Element 
             onMoverClip={moverClip}
             onCambiarPista={cambiarPista}
             onCambiarEliminados={cambiarEliminados}
+            capaActiva={capaActiva}
+            onElegirCapa={elegirCapa}
+            onCambiarCapa={cambiarCapa}
           />
         </section>
         <aside className="flex min-h-0 flex-col border-t border-black/[.08] bg-background lg:w-72 lg:shrink-0 lg:border-t-0 lg:border-l dark:border-white/[.1]">

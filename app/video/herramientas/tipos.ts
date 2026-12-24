@@ -3,7 +3,7 @@ import type { EstadoEdicion } from "../components/useEdicion";
 import type { Rango } from "../components/useRango";
 import type { Edicion, IdCambio, Tramo } from "../lib/edicion";
 
-export type IdHerramienta = "recortar" | "velocidad" | "efectos" | "girar" | "audio" | "subtitulos" | "unir" | "pistas";
+export type IdHerramienta = "recortar" | "velocidad" | "efectos" | "girar" | "audio" | "subtitulos" | "unir" | "pistas" | "capas";
 
 /** Datos fijos de una herramienta: cómo se presenta y qué cambio de la edición controla. */
 export interface DatosHerramienta {
@@ -31,4 +31,7 @@ export interface ContextoHerramienta {
   usarSeleccion: ((crear: (seleccion: Tramo, edicion: Edicion) => Partial<Edicion>, tipo: string) => void) | null;
   /** Mueve el cabezal a un segundo del video abierto. */
   buscar: (segundos: number) => void;
+  /** Capa superpuesta elegida (en el panel, la vista previa o la línea de tiempo), o `null`. */
+  capaActiva: number | null;
+  elegirCapa: (id: number | null) => void;
 }

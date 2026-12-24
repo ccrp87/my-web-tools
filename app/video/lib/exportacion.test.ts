@@ -16,6 +16,7 @@ const BASE: PlanExportacion = {
   piezas: ordenPiezas(10, []),
   pistas: [],
   volumenesTramo: [],
+  capas: [],
   duracion: 10,
   tamano: { ancho: 640, alto: 360 },
   idiomaSubtitulos: null,
@@ -264,5 +265,39 @@ describe("argumentosExportacion: efectos por tramo", () => {
       volumenesTramo: [{ desde: 1, hasta: 3, volumen: 0.5 }],
     });
     expect(filtro(args)).toContain("[av]asplit=2");
+  });
+});
+
+describe("argumentosExportacion: capas", () => {
+  const IMAGEN = { tipo: "imagen", inicio: 1, fin: 3, x: 10, y: 20, ancho: 100, alto: 50 } as const;
+  const VIDEO = { tipo: "video", inicio: 2, fin: 5, x: 300, y: 200, ancho: 160, alto: 90 } as const;
+
+  it("superpone una imagen tras el giro y antes del formato final", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["capa0.png"], "out.mp4", { ...BASE, rotacion: 90, capas: [IMAGEN] });
+    const grafo: string = filtro(args);
+    expect(grafo).toContain("[0:v]transpose=1[vb]");
+    expect(grafo).toContain("[vb][1:v]overlay=x=10:y=20:enable=between(t\\,1.000\\,3.000)[o0]");
+    expect(grafo).toContain("[o0]format=yuv420p[v]");
+  });
+
+  it("un video se retrasa a su inicio, se escala y se oculta al acabar", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["capa0.png", "pip.mp4"], "out.mp4", { ...BASE, capas: [IMAGEN, VIDEO] });
+    const grafo: string = filtro(args);
+    expect(grafo).toContain("[0:v]null[vb]");
+    expect(grafo).toContain("[2:v]setpts=PTS-STARTPTS+2.000/TB,scale=160:90[c1]");
+    expect(grafo).toContain("[o0][c1]overlay=x=300:y=200:enable=between(t\\,2.000\\,5.000):eof_action=pass[o1]");
+  });
+
+  it("las capas van después de clips y pistas, y los subtítulos al final", () => {
+    const args: string[] = argumentosExportacion("in.mp4", ["clip.mp4", "musica.mp3", "capa0.png", "subs.srt"], "out.mp4", {
+      ...BASE,
+      clips: 1,
+      piezas: ordenPiezas(10, [null]),
+      pistas: [{ desde: 0, hasta: null, inicio: 0, duracion: 4, volumen: 1, atenuarOriginal: false }],
+      capas: [IMAGEN],
+      idiomaSubtitulos: "spa",
+    });
+    expect(filtro(args)).toContain("[3:v]overlay=");
+    expect(args).toContain("4:0");
   });
 });

@@ -7,10 +7,13 @@ import { finPistaEnVideo, segundoEnResultado, transformacionCss } from "../lib/e
 import type { AjustePista, ClipUnido, Edicion, PistaAudio, Tramo } from "../lib/edicion";
 import { textoEfecto } from "../lib/efectos";
 import type { EfectoTramo } from "../lib/efectos";
+import type { AjusteCapa } from "../lib/capas";
 import type { Cue } from "../lib/subtitulos";
 import { ACCEPT_VIDEO, DESCRIPCION_FORMATOS_VIDEO, formatearTiempoPreciso, isAcceptedVideoFile } from "../lib/archivos";
 import { CLASE_BOTON, CLASE_BOTON_ICONO } from "./Controles";
+import { CapasPrevia } from "./CapasPrevia";
 import { CarrilesAudio } from "./CarrilesAudio";
+import { CarrilesCapas } from "./CarrilesCapas";
 import type { CarrilPista } from "./CarrilesAudio";
 import { IconoVideo } from "./IconoVideo";
 import { LineaTiempo } from "./LineaTiempo";
@@ -38,6 +41,11 @@ interface LienzoVideoProps {
   onCambiarPista: (id: number, ajuste: AjustePista) => void;
   /** Reemplaza las partes eliminadas (al moverlas, estirarlas, recuperarlas o marcar una nueva). */
   onCambiarEliminados: (eliminados: readonly Tramo[]) => void;
+  /** Capa superpuesta elegida, o `null`. */
+  capaActiva: number | null;
+  onElegirCapa: (id: number) => void;
+  /** Mueve, redimensiona o cambia el intervalo de una capa superpuesta. */
+  onCambiarCapa: (id: number, ajuste: AjusteCapa) => void;
 }
 
 /** Marcas de los clips; los de «al final» se dibujan al final del video para poder arrastrarlos. */
@@ -83,6 +91,9 @@ export function LienzoVideo({
   onMoverClip,
   onCambiarPista,
   onCambiarEliminados,
+  capaActiva,
+  onElegirCapa,
+  onCambiarCapa,
 }: LienzoVideoProps): React.JSX.Element {
   const ocupado: boolean = proceso.estado === "procesando";
   const [modoBorrar, setModoBorrar] = useState<boolean>(false);
@@ -140,6 +151,7 @@ export function LienzoVideo({
 
   const fijarEntrada = (): void => rango.fijar(transporte.leerTiempo(), rango.fin);
   const fijarSalida = (): void => rango.fijar(rango.inicio, transporte.leerTiempo());
+  const aResultado = (segundos: number): number => segundoEnResultado(tramo, edicion, segundos);
   const subtitulo: Cue | undefined = edicion.subtitulos?.cues.find(
     (cue: Cue): boolean => transporte.tiempo >= cue.inicio && transporte.tiempo < cue.fin,
   );
@@ -156,6 +168,19 @@ export function LienzoVideo({
           {...transporte.eventos}
           style={estiloVista(edicion, transporte.dimensiones, marco)}
           className="max-h-full max-w-full cursor-pointer rounded-sm bg-black shadow-lg"
+        />
+        <CapasPrevia
+          capas={edicion.capas}
+          tiempo={transporte.tiempo}
+          reproduciendo={transporte.reproduciendo}
+          videoRef={videoRef}
+          marcoRef={marcoRef}
+          claveMedida={`${edicion.rotacion}|${transporte.dimensiones?.ancho ?? 0}x${transporte.dimensiones?.alto ?? 0}|${marco?.ancho ?? 0}x${marco?.alto ?? 0}`}
+          capaActiva={capaActiva}
+          deshabilitado={ocupado}
+          aResultado={aResultado}
+          onElegir={onElegirCapa}
+          onCambiar={onCambiarCapa}
         />
         {subtitulo && (
           <p className="pointer-events-none absolute inset-x-4 bottom-6 text-center">
@@ -249,8 +274,20 @@ export function LienzoVideo({
               duracion={proceso.duracion}
               tiempo={transporte.tiempo}
               deshabilitado={ocupado}
-              aResultado={(segundos: number): number => segundoEnResultado(tramo, edicion, segundos)}
+              aResultado={aResultado}
               onCambiar={onCambiarPista}
+              onBuscar={transporte.buscar}
+            />
+          )}
+          {edicion.capas.length > 0 && (
+            <CarrilesCapas
+              capas={edicion.capas}
+              duracion={proceso.duracion}
+              tiempo={transporte.tiempo}
+              capaActiva={capaActiva}
+              deshabilitado={ocupado}
+              onElegir={onElegirCapa}
+              onCambiar={onCambiarCapa}
               onBuscar={transporte.buscar}
             />
           )}
