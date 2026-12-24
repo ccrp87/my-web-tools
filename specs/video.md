@@ -16,7 +16,9 @@ cámara. El archivo nunca sale del equipo.
 - Pantalla completa (`data-app-diseno`, `lg:h-dvh`).
 - Barra superior: volver a la portada (se oculta en el subdominio de
   video), menú «Archivo» (Abrir video…, Grabar pantalla…, Grabar
-  cámara…, Descargar resultado, Cerrar video), nombre del archivo,
+  cámara…, Descargar resultado, Abrir proyecto…, Abrir proyecto de
+  Google Drive…, Guardar proyecto en Google Drive…, Descargar proyecto
+  (.vproy)…, Cerrar video), nombre del archivo,
   detalle «ancho × alto · duración · tamaño» y selector de tema compacto.
 - Barra vertical de herramientas a la izquierda (horizontal en móvil).
   La herramienta activa va en índigo. Un punto marca las herramientas
@@ -180,6 +182,37 @@ fotograma final, y se superpone igual que una imagen en esa posición.
 - Si no se puede guardar (sin espacio o bloqueado), un aviso dice que
   recargar perderá el trabajo.
 - El historial de deshacer y las opciones de exportación no se guardan.
+
+## Proyecto en archivo (.vproy) y Google Drive
+- «Guardar proyecto en Google Drive…» y «Descargar proyecto (.vproy)…»
+  preguntan qué guardar: «Solo los ajustes» (archivo ligero) o «Ajustes,
+  video y archivos» (con su tamaño). En Drive, la primera vez se elige la
+  carpeta (la última se recuerda por cuenta); después se sobrescribe el
+  mismo archivo salvo que se marque «Guardar como archivo nuevo». Abrir
+  un proyecto de Drive lo vincula igual.
+- Formato: ZIP hecho con fflate con extensión `.vproy` y tipo
+  `application/vnd.mywebtools.vproy+zip`. Primer archivo `mimetype` (sin
+  comprimir), luego `proyecto.json` (deflate; lleva `formato: 1`, la
+  edición, el tramo, la herramienta y la lista de archivos) y, si se
+  incluyen, `medios/<ref>-<nombre>` sin recomprimir. Cada archivo usado
+  (video, clips, pistas, imágenes y videos de capas) aparece una vez,
+  con su nombre, tipo, tamaño y huella: tamaño + SHA-256 de tres trozos de
+  1 MB (inicio, mitad y final; el archivo entero si mide 3 MB o menos).
+- Un proyecto de una versión del formato más nueva se rechaza con aviso.
+- Al abrir uno sin archivos, el diálogo «Busca los archivos del proyecto»
+  lista cada uno como Encontrado, «No coincide» (mismo nombre, otra
+  huella: se usa igual, con aviso) o Falta. Los que ya están abiertos en
+  el editor cuentan como encontrados. Se buscan con «Elegir archivos…»
+  o en una carpeta (con subcarpetas); se empareja primero por huella
+  (aunque cambie el nombre) y si no por nombre. Sin el video principal no
+  se puede abrir; sin otros, «Abrir sin N archivos» quita lo que los usa.
+- En Chrome y Edge (File System Access API) los archivos elegidos con el
+  selector del sistema, incluido «Abrir video…», se recuerdan por huella
+  en IndexedDB (`editor-video-archivos`); al abrir el proyecto, «Cargar
+  los de este equipo» pide permiso de lectura con un clic. Sin esa API se
+  usa `<input type="file">` (y `webkitdirectory` para la carpeta).
+- La subida a Drive usa la subida reanudable (sirve para paquetes de
+  cientos de MB). El navegador nunca da rutas reales de los archivos.
 
 ## Grabar
 - MediaRecorder sobre `getDisplayMedia` (pantalla, con audio si el

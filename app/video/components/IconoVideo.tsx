@@ -68,6 +68,11 @@ const TRAZOS_VIDEO = {
   reproducir: <path d="M6 4v16l14-8z" />,
   anterior: <path d="M19 20 9 12l10-8zM5 19V5" />,
   siguiente: <path d="m5 4 10 8-10 8zM19 5v14" />,
+  nube: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />,
+  guardar: <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7" />,
+  carpeta: (
+    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type NombreIconoVideo = keyof typeof TRAZOS_VIDEO | NombreIcono;
